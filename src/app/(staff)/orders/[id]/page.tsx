@@ -1,0 +1,35 @@
+import { notFound } from 'next/navigation'
+import { connection } from 'next/server'
+import { AutoRefresh } from '@/components/auto-refresh'
+import { getOrder, getSettings, listMenu, listTablesWithStatus } from '@/lib/queries'
+import { OrderWorkspace } from './order-workspace'
+
+export async function generateMetadata({ params }: PageProps<'/orders/[id]'>) {
+  const { id } = await params
+  return { title: `Order BK-${String(Number(id) + 1000).padStart(4, '0')}` }
+}
+
+export default async function OrderPage({ params }: PageProps<'/orders/[id]'>) {
+  await connection()
+  const id = Number((await params).id)
+  if (!Number.isInteger(id) || id <= 0) notFound()
+  const order = await getOrder(id)
+  if (!order) notFound()
+  const [menu, settings, tables] = await Promise.all([
+    order.status === 'open' ? listMenu({ availableOnly: true }) : Promise.resolve([]),
+    getSettings(),
+    order.status === 'open' ? listTablesWithStatus() : Promise.resolve([]),
+  ])
+  return (
+    <>
+      {order.status === 'open' && <AutoRefresh ms={6000} />}
+      <OrderWorkspace
+        order={{ ...order, createdAt: order.createdAt.toISOString(), settledAt: order.settledAt?.toISOString() ?? null,
+          items: order.items.map((i) => ({ id: i.id, name: i.name, unitPrice: i.unitPrice, quantity: i.quantity, note: i.note, status: i.status, createdAt: i.createdAt.toISOString() })) }}
+        menu={menu.filter((c) => c.items.length).map((c) => ({ id: c.id, name: c.name, items: c.items.map((i) => ({ id: i.id, name: i.name, price: i.price, isVeg: i.isVeg })) }))}
+        rates={{ vat: Number(settings.vatRate), service: Number(settings.serviceChargeRate) }}
+        freeTables={tables.filter((t) => t.isActive && !t.openOrder).map((t) => ({ id: t.id, name: t.name }))}
+      />
+    </>
+  )
+}
