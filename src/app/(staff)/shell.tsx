@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation'
 import { ClipboardList, CookingPot, LayoutDashboard, LogOut, Menu, Plus, Settings2, Soup, Table2, UserRound, X } from 'lucide-react'
 import Brand from '@/components/brand'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { logout } from '@/app/login/actions'
 import { cn } from '@/lib/utils'
@@ -62,9 +63,22 @@ export function StaffShell({ children, user, restaurantName }: { children: React
               <span className="text-sm font-medium">{user}</span>
             </div>
             <ThemeToggle />
-            <form action={logout}>
-              <Button variant="ghost" type="submit" className="min-h-11 gap-2 px-3 text-sm"><LogOut size={16} aria-hidden="true" /><span className="hidden sm:inline">Sign out</span></Button>
-            </form>
+            <Dialog>
+              <DialogTrigger asChild>
+                <Button variant="ghost" className="min-h-11 gap-2 px-3 text-sm"><LogOut size={16} aria-hidden="true" /><span className="hidden sm:inline">Sign out</span></Button>
+              </DialogTrigger>
+              <DialogContent showCloseButton={false} className="max-w-sm">
+                <DialogHeader>
+                  <DialogTitle>Sign out?</DialogTitle>
+                  <DialogDescription>You will be returned to the login page.</DialogDescription>
+                </DialogHeader>
+                <DialogFooter showCloseButton>
+                  <form action={logout} className="contents">
+                    <Button type="submit" variant="destructive">Sign out</Button>
+                  </form>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
           </div>
         </header>
         <main className="mx-auto max-w-[1440px] px-gutter py-7 md:py-9">{children}</main>
