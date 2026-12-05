@@ -317,9 +317,9 @@ function SettleDialog({ open, onClose, subtotal, rates, pending, onSubmit }: {
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader><DialogTitle>Settle bill</DialogTitle><DialogDescription>Totals are re-checked on the server before the order is closed.</DialogDescription></DialogHeader>
-        <div className="space-y-4">
+        <div className="max-h-[55dvh] space-y-4 overflow-y-auto pr-1">
           <div className="grid grid-cols-[1fr_auto] gap-2">
             <label className="block text-sm font-semibold">Discount
               <input type="number" min={0} step="0.01" value={discountValue} onChange={(e) => setDiscountValue(e.target.value)} placeholder="0" className={field} />

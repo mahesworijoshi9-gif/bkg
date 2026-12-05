@@ -20,22 +20,52 @@ export default async function PrintTables() {
   }))
   return (
     <>
-      {/* Force A4 size with 10mm margins so 6×2 cards always fit without tweaking browser settings */}
       <style>{`@page { size: A4 portrait; margin: 10mm; }`}</style>
-      <main className="mx-auto max-w-[210mm] bg-white px-5 py-5 text-foreground print:mx-0 print:max-w-none print:p-0">
+      {/*
+        Page background: visible only on screen. Dark-mode-aware so the preview
+        looks like paper sitting on a desk. All card colors are hardcoded (never
+        CSS variables) so they are immune to light/dark mode toggle.
+      */}
+      <main className="mx-auto max-w-[210mm] bg-gray-200 px-5 py-5 dark:bg-zinc-700 print:mx-0 print:max-w-none print:bg-white print:p-0">
         <div className="no-print mb-5 flex items-center justify-between">
-          <p className="text-sm text-muted-foreground">{cards.length} table cards · 6 rows × 2 columns per A4 page. Cut along dashed lines.</p>
+          <p className="text-sm text-muted-foreground">
+            {cards.length} table cards · 6 rows × 2 columns per A4 page · cut along the dashed lines.
+          </p>
           <PrintButton />
         </div>
+
         <div className="grid grid-cols-2 gap-[6mm] print:gap-[3mm]">
           {cards.map((t) => (
-            <section key={t.id} className="break-inside-avoid flex h-[86mm] flex-col items-center justify-center rounded border-2 border-dashed border-border p-[4mm] text-center print:h-[43mm] print:p-[2mm]">
-              <p className="font-display font-semibold text-sm print:text-[7pt]">{settings.restaurantName}</p>
-              <p className="text-xs text-muted-foreground print:text-[5pt]">Scan to see the menu and order</p>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={t.qr} alt={`QR code for ${t.name}`} className="my-[2mm] size-[48mm] print:my-[1mm] print:size-[24mm]" />
-              <p className="font-display font-semibold text-xl print:text-[9pt]">{t.name}</p>
-              <p className="mt-1 break-all text-[8px] text-muted-foreground print:text-[4pt]">{t.url}</p>
+            /* Outer dashed border = cut guide. Inner content = the actual card design. */
+            <section
+              key={t.id}
+              className="break-inside-avoid flex h-[86mm] flex-col overflow-hidden rounded-lg border-2 border-dashed border-[#c4a898] bg-white print:h-[43mm] print:rounded print:border-[0.4mm] print:border-[#c4a898]"
+            >
+              {/* ── Branded header ─────────────────────────────────── */}
+              <div className="flex shrink-0 flex-col items-center justify-center bg-[#3b2414] px-3 py-3 text-white print:py-[1.5mm] print:px-[2mm]">
+                <p className="font-display text-sm font-bold leading-tight tracking-wide print:text-[6.5pt]">
+                  {settings.restaurantName}
+                </p>
+                <p className="mt-0.5 text-[10px] font-medium opacity-75 print:mt-0 print:text-[4pt]">
+                  Scan to see the menu and order
+                </p>
+              </div>
+
+              {/* ── QR + table name ────────────────────────────────── */}
+              <div className="flex flex-1 flex-col items-center justify-center bg-white px-2 pb-2 pt-1 print:pb-[1mm] print:pt-[0.5mm]">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={t.qr}
+                  alt={`QR code for ${t.name}`}
+                  className="size-[44mm] print:size-[23mm]"
+                />
+                <p className="mt-1 font-display text-[22px] font-bold leading-none text-[#1a0f07] print:mt-[0.5mm] print:text-[10pt]">
+                  {t.name}
+                </p>
+                <p className="mt-1 max-w-full break-all px-1 text-center text-[7.5px] leading-tight text-[#b08070] print:mt-[0.5mm] print:text-[3pt]">
+                  {t.url}
+                </p>
+              </div>
             </section>
           ))}
         </div>

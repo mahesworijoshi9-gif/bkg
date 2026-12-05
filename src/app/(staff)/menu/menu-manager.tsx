@@ -225,12 +225,14 @@ export function MenuManager({ categories }: { categories: Category[] }) {
       </Dialog>
 
       <Dialog open={itemDialog !== null} onOpenChange={(o) => !o && setItemDialog(null)}>
-        <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{editItem ? `Edit ${editItem.name}` : 'Add menu item'}</DialogTitle>
             <DialogDescription>Price changes apply to new orders only.</DialogDescription>
           </DialogHeader>
           <form action={saveItem} className="space-y-4" key={editItem?.id ?? 'new'}>
+            {/* scroll only the fields — footer stays pinned */}
+            <div className="max-h-[55dvh] space-y-4 overflow-y-auto pr-1">
             <label className="block text-sm font-semibold">Name<input name="name" required maxLength={80} defaultValue={editItem?.name} className={field} /></label>
             <div className="grid grid-cols-2 gap-3">
               <label className="block text-sm font-semibold">Category
@@ -281,6 +283,7 @@ export function MenuManager({ categories }: { categories: Category[] }) {
               </div>
             </div>
 
+            </div>
             <DialogFooter><Button type="button" variant="outline" onClick={() => setItemDialog(null)}>Cancel</Button><Button type="submit" disabled={pending}>Save item</Button></DialogFooter>
           </form>
         </DialogContent>
