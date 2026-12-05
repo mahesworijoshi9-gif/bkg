@@ -21,6 +21,9 @@ export const settings = pgTable('settings', {
   serviceChargeRate: numeric('service_charge_rate', { precision: 5, scale: 2 }).notNull().default('10'),
   qrOrderingEnabled: boolean('qr_ordering_enabled').notNull().default(true),
   receiptFooter: text('receipt_footer').notNull().default('Dhanyabad! Please visit again.'),
+  wifiSsid: text('wifi_ssid').notNull().default(''),
+  wifiPassword: text('wifi_password').notNull().default(''),
+  reviewUrl: text('review_url').notNull().default(''),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 })
 
@@ -118,6 +121,23 @@ export const orderItems = pgTable('order_items', {
   index('order_items_status_idx').on(t.status),
 ])
 
+export const guestRequestTypeEnum = pgEnum('guest_request_type', ['waiter_call', 'bill_request'])
+
+export const guestRequests = pgTable('guest_requests', {
+  id: serial('id').primaryKey(),
+  type: guestRequestTypeEnum('type').notNull(),
+  tableId: integer('table_id').references(() => diningTables.id, { onDelete: 'set null' }),
+  tableName: text('table_name').notNull(),
+  orderId: integer('order_id').references(() => orders.id, { onDelete: 'set null' }),
+  paymentMethod: paymentMethodEnum('payment_method'),
+  resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  index('guest_requests_resolved_idx').on(t.resolvedAt),
+  index('guest_requests_table_idx').on(t.tableId),
+])
+
+export type GuestRequest = typeof guestRequests.$inferSelect
 export type Settings = typeof settings.$inferSelect
 export type MenuItemVariant = typeof menuItemVariants.$inferSelect
 export type DiningTable = typeof diningTables.$inferSelect

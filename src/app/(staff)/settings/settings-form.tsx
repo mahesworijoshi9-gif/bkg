@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { saveSettings } from '@/lib/actions/settings'
 
-type S = { restaurantName: string; address: string; phone: string; panNumber: string; taxNumberType: string; vatRate: number; serviceChargeRate: number; qrOrderingEnabled: boolean; receiptFooter: string }
+type S = { restaurantName: string; address: string; phone: string; panNumber: string; taxNumberType: string; vatRate: number; serviceChargeRate: number; qrOrderingEnabled: boolean; receiptFooter: string; wifiSsid: string; wifiPassword: string; reviewUrl: string }
 const field = 'mt-1.5 min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm font-normal'
 
 export function SettingsForm({ initial }: { initial: S }) {
@@ -19,6 +19,8 @@ export function SettingsForm({ initial }: { initial: S }) {
         panNumber: String(f.get('panNumber')), taxNumberType: taxType,
         vatRate: Number(f.get('vatRate')), serviceChargeRate: Number(f.get('serviceChargeRate')),
         qrOrderingEnabled: f.get('qrOrderingEnabled') === 'on', receiptFooter: String(f.get('receiptFooter')),
+        wifiSsid: String(f.get('wifiSsid') ?? ''), wifiPassword: String(f.get('wifiPassword') ?? ''),
+        reviewUrl: String(f.get('reviewUrl') ?? ''),
       })
       if (!res.ok) return void toast.error(res.error)
       toast.success('Settings saved')
@@ -58,6 +60,17 @@ export function SettingsForm({ initial }: { initial: S }) {
         <h2 className="font-display text-lg font-semibold">Guest QR ordering</h2>
         <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" name="qrOrderingEnabled" defaultChecked={initial.qrOrderingEnabled} className="size-4 accent-[var(--primary)]" /> Let guests order from the table QR code</label>
         <p className="mt-2 text-xs text-muted-foreground">When off, the QR page still shows the menu but asks guests to order with staff.</p>
+      </section>
+      <section className="grid gap-4 rounded-panel border border-border bg-card p-5 sm:grid-cols-2">
+        <h2 className="font-display text-lg font-semibold sm:col-span-2">Guest WiFi</h2>
+        <label className="block text-sm font-semibold">Network name (SSID)<input name="wifiSsid" maxLength={64} defaultValue={initial.wifiSsid} placeholder="e.g. BajeKhajaGhar_Guest" className={`${field} mt-1.5 font-normal`} /></label>
+        <label className="block text-sm font-semibold">Password<input name="wifiPassword" maxLength={64} defaultValue={initial.wifiPassword} placeholder="Leave blank to hide WiFi section" className={`${field} mt-1.5 font-normal`} /></label>
+        <p className="text-xs text-muted-foreground sm:col-span-2">Shown to guests on the QR page with a copy button and scannable QR code. Leave both blank to hide the WiFi section.</p>
+      </section>
+      <section className="rounded-panel border border-border bg-card p-5">
+        <h2 className="font-display text-lg font-semibold">Google review link</h2>
+        <label className="mt-3 block text-sm font-semibold">Review URL<input name="reviewUrl" maxLength={500} defaultValue={initial.reviewUrl} placeholder="https://search.google.com/local/writereview?placeid=…" className={`${field} mt-1.5 font-normal`} /></label>
+        <p className="mt-2 text-xs text-muted-foreground">Shown as a &ldquo;Write a review&rdquo; button on the guest QR page. Leave blank to hide it.</p>
       </section>
       <div><Button type="submit" disabled={pending} className="h-11 rounded-full px-6">Save settings</Button></div>
     </form>

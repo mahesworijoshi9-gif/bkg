@@ -11,20 +11,23 @@ export const metadata = { title: 'Table QR codes' }
 
 const CARDS_PER_PAGE = 6
 
-export default async function PrintTables() {
+export default async function PrintTables({ searchParams }: { searchParams: Promise<{ id?: string }> }) {
   await connection()
   await requireSession()
+  const { id } = await searchParams
+  const tableId = id ? Number(id) : null
+
   const settings = await getSettings()
-  const tables = await db.select().from(diningTables).where(eq(diningTables.isActive, true)).orderBy(asc(diningTables.name))
-  const cards = await Promise.all(tables.map(async (t) => {
+
+  const rows = await (tableId
+    ? db.select().from(diningTables).where(eq(diningTables.id, tableId))
+    : db.select().from(diningTables).where(eq(diningTables.isActive, true)).orderBy(asc(diningTables.name))
+  )
+
+  const cards = await Promise.all(rows.map(async (t) => {
     const url = await tableUrl(t.qrToken)
     return { ...t, url, qr: await qrDataUrl(url, 600) }
   }))
-
-  const pages: (typeof cards)[] = []
-  for (let i = 0; i < cards.length; i += CARDS_PER_PAGE) {
-    pages.push(cards.slice(i, i + CARDS_PER_PAGE))
-  }
 
   const renderCard = (t: typeof cards[0]) => (
     <section
@@ -49,6 +52,51 @@ export default async function PrintTables() {
     </section>
   )
 
+  // ── Single-table mode ────────────────────────────────────────────────────
+  if (tableId) {
+    const card = cards[0]
+    return (
+      <>
+        <style>{`
+          @page { size: A4 portrait; margin: 10mm; }
+          @media print {
+            html { filter: none !important; color-scheme: light !important; }
+            * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+            .qr-page { display: flex; height: 277mm; align-items: center; justify-content: center; }
+          }
+        `}</style>
+
+        <div className="min-h-screen bg-gray-200 dark:bg-zinc-700 print:hidden">
+          <div className="flex items-center justify-between border-b border-gray-300 bg-gray-100 px-6 py-3 dark:border-zinc-600 dark:bg-zinc-800">
+            <p className="text-sm text-muted-foreground">
+              {card ? `${card.name} · QR card` : 'Table not found'}
+            </p>
+            <PrintButton />
+          </div>
+          {card && (
+            <div className="flex min-h-[277mm] items-center justify-center py-8">
+              <div className="rounded-sm bg-white p-[10mm] shadow-xl">
+                {renderCard(card)}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {card && (
+          <div className="qr-page hidden">
+            {renderCard(card)}
+          </div>
+        )}
+      </>
+    )
+  }
+
+  // ── All-tables mode ──────────────────────────────────────────────────────
+  const pages: (typeof cards)[] = []
+  for (let i = 0; i < cards.length; i += CARDS_PER_PAGE) {
+    pages.push(cards.slice(i, i + CARDS_PER_PAGE))
+  }
+
   return (
     <>
       <style>{`
@@ -56,6 +104,7 @@ export default async function PrintTables() {
         @media print {
           html { filter: none !important; color-scheme: light !important; }
           * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+          .qr-page { display: flex; height: 277mm; align-items: center; justify-content: center; }
         }
       `}</style>
 
@@ -77,11 +126,10 @@ export default async function PrintTables() {
       </div>
 
       {/* ── PRINT OUTPUT ────────────────────────────────────────────── */}
-      {/* Each page group is exactly one A4 content area tall, flex-centered. */}
       {pages.map((pageCards, i) => (
         <div
           key={i}
-          className={`hidden print:flex print:h-[277mm] print:items-center print:justify-center${i < pages.length - 1 ? ' print:break-after-page' : ''}`}
+          className={`qr-page hidden${i < pages.length - 1 ? ' print:break-after-page' : ''}`}
         >
           <div className="grid grid-cols-2 gap-x-[8mm] gap-y-[10mm]">
             {pageCards.map(renderCard)}

@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState, useTransition } from 'react'
+import { useEffect, useMemo, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
@@ -26,15 +26,18 @@ type CartLine = { key: string; menuItemId: number; variantId: number | null; var
 const field = 'mt-1.5 min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm font-normal'
 const METHODS: PaymentMethod[] = ['cash', 'card', 'fonepay', 'esewa', 'khalti', 'bank']
 
-export function OrderWorkspace({ order, menu, rates, freeTables }: {
+export function OrderWorkspace({ order, menu, rates, freeTables, defaultSettleOpen, defaultSettleMethod }: {
   order: OrderView; menu: MenuCat[]; rates: { vat: number; service: number }; freeTables: { id: number; name: string }[]
+  defaultSettleOpen?: boolean; defaultSettleMethod?: PaymentMethod
 }) {
   const router = useRouter()
   const [pending, start] = useTransition()
   const [cart, setCart] = useState<CartLine[]>([])
   const [cat, setCat] = useState<number | 'all'>('all')
   const [q, setQ] = useState('')
-  const [dialog, setDialog] = useState<'settle' | 'cancel' | 'details' | 'move' | null>(null)
+  const [dialog, setDialog] = useState<'settle' | 'cancel' | 'details' | 'move' | null>(
+    defaultSettleOpen && order.status === 'open' ? 'settle' : null
+  )
   const isOpen = order.status === 'open'
   const live = order.items.filter((i) => i.status !== 'cancelled')
   const inKitchen = live.filter((i) => i.status === 'new' || i.status === 'preparing').length
@@ -261,6 +264,7 @@ export function OrderWorkspace({ order, menu, rates, freeTables }: {
 
       {isOpen && <>
         <SettleDialog open={dialog === 'settle'} onClose={() => setDialog(null)} subtotal={order.runningSubtotal} rates={rates} pending={pending}
+          defaultMethod={defaultSettleMethod}
           onSubmit={(input) => act(() => settleOrder(order.id, input), 'Bill settled', () => { setDialog(null); router.refresh() })} />
 
         <Dialog open={dialog === 'cancel'} onOpenChange={(o) => !o && setDialog(null)}>
@@ -306,16 +310,19 @@ function Row({ label, value, strong }: { label: string; value: string; strong?: 
 
 type SettleInput = Parameters<typeof settleOrder>[1]
 
-function SettleDialog({ open, onClose, subtotal, rates, pending, onSubmit }: {
-  open: boolean; onClose: () => void; subtotal: number; rates: { vat: number; service: number }; pending: boolean; onSubmit: (i: SettleInput) => void
+function SettleDialog({ open, onClose, subtotal, rates, pending, defaultMethod, onSubmit }: {
+  open: boolean; onClose: () => void; subtotal: number; rates: { vat: number; service: number }; pending: boolean; defaultMethod?: PaymentMethod; onSubmit: (i: SettleInput) => void
 }) {
   const [discountType, setDiscountType] = useState<'amount' | 'percent'>('amount')
   const [discountValue, setDiscountValue] = useState('')
   const [discountNote, setDiscountNote] = useState('')
   const [applyServiceCharge, setSvc] = useState(rates.service > 0)
   const [applyVat, setVat] = useState(rates.vat > 0)
-  const [method, setMethod] = useState<PaymentMethod>('cash')
+  const [method, setMethod] = useState<PaymentMethod>(defaultMethod ?? 'cash')
   const [received, setReceived] = useState('')
+
+  // Sync method whenever the dialog opens so a guest-requested method is pre-selected
+  useEffect(() => { if (open) setMethod(defaultMethod ?? 'cash') }, [open, defaultMethod])
 
   const bill = computeBill({ subtotal, discountType, discountValue: Number(discountValue) || 0, serviceChargeRate: applyServiceCharge ? rates.service : 0, vatRate: applyVat ? rates.vat : 0 })
   const receivedPaisa = received === '' ? bill.total : Math.round(Number(received) * 100)

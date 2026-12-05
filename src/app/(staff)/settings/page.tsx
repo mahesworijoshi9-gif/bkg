@@ -11,7 +11,7 @@ export default async function SettingsPage() {
   return (
     <>
       <PageHeader title="Settings" description="Receipt details, tax and service charge, and guest QR ordering." />
-      <SettingsForm initial={{ ...s, vatRate: Number(s.vatRate), serviceChargeRate: Number(s.serviceChargeRate) }} />
+      <SettingsForm initial={{ ...s, vatRate: Number(s.vatRate), serviceChargeRate: Number(s.serviceChargeRate), wifiSsid: s.wifiSsid ?? '', wifiPassword: s.wifiPassword ?? '', reviewUrl: s.reviewUrl ?? '' }} />
     </>
   )
 }

@@ -17,6 +17,9 @@ const schema = z.object({
   serviceChargeRate: z.coerce.number().min(0).max(100),
   qrOrderingEnabled: z.boolean(),
   receiptFooter: z.string().trim().max(200).default(''),
+  wifiSsid: z.string().trim().max(64).default(''),
+  wifiPassword: z.string().trim().max(64).default(''),
+  reviewUrl: z.string().trim().max(500).default(''),
 })
 
 export async function saveSettings(input: z.input<typeof schema>) {
@@ -28,4 +31,3 @@ export async function saveSettings(input: z.input<typeof schema>) {
     revalidatePath('/', 'layout')
   })
 }
-

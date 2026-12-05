@@ -8,6 +8,7 @@ import Brand from '@/components/brand'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { ThemeToggle } from '@/components/theme-toggle'
+import { StaffNotifier } from '@/components/staff-notifier'
 import { logout } from '@/app/login/actions'
 import { cn } from '@/lib/utils'
 
@@ -58,6 +59,7 @@ export function StaffShell({ children, user, restaurantName }: { children: React
             <div className="text-sm text-muted-foreground">Workspace <span className="mx-2">/</span><span className="font-semibold text-foreground">{current?.name ?? 'Overview'}</span></div>
           </div>
           <div className="flex items-center gap-1">
+            <StaffNotifier />
             <div className="hidden items-center gap-2 sm:flex">
               <span className="grid size-9 place-items-center rounded-full bg-secondary text-primary"><UserRound size={17} aria-hidden="true" /></span>
               <span className="text-sm font-medium">{user}</span>

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import Script from 'next/script'
 import { Toaster } from '@/components/ui/sonner'
+import { ScrollToTop } from '@/components/scroll-to-top'
 import './globals.css'
 
 export const metadata: Metadata = {
@@ -21,6 +22,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           dangerouslySetInnerHTML={{ __html: `try{if(localStorage.theme==='dark'||(!localStorage.theme&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark')}catch{}` }}
         />
         {children}
+        <ScrollToTop />
         <Toaster position="top-center" richColors closeButton />
       </body>
     </html>

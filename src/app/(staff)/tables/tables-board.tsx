@@ -4,7 +4,7 @@ import { useEffect, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { Download, Pencil, Plus, QrCode, RefreshCw, Search, Trash2, Users, X } from 'lucide-react'
+import { Pencil, Plus, Printer, QrCode, RefreshCw, Search, Trash2, Users, X } from 'lucide-react'
 import { StatusPill } from '@/components/status'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -257,13 +257,9 @@ export function TablesBoard({ tables }: { tables: Row[] }) {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={qr.qr} alt={`QR code for ${qr.name}`} width={280} height={280} />
             </div>
-            <p className="break-all text-center text-xs text-muted-foreground"><a href={qr.url} target="_blank" rel="noreferrer" className="underline">{qr.url}</a></p>
             <DialogFooter className="sm:justify-between">
               <Button variant="ghost" size="sm" onClick={() => regenerate(qr.id)} disabled={pending}><RefreshCw /> New code</Button>
-              <div className="flex gap-2">
-                <Button asChild variant="outline"><a href={`/api/tables/${qr.id}/qr?format=svg`}>SVG</a></Button>
-                <Button asChild><a href={`/api/tables/${qr.id}/qr`}><Download /> PNG</a></Button>
-              </div>
+              <Button asChild><a href={`/print/tables?id=${qr.id}`} target="_blank" rel="noreferrer"><Printer /> Print</a></Button>
             </DialogFooter>
           </>}
         </DialogContent>
