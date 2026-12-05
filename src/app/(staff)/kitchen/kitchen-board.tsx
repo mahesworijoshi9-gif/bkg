@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils'
 
 type Ticket = {
   key: string; orderId: number; status: 'new' | 'preparing' | 'ready'; label: string; type: 'dine_in' | 'takeaway'
-  source: 'staff' | 'qr'; orderNotes: string; since: string; items: { id: number; name: string; quantity: number; note: string }[]
+  source: 'staff' | 'qr'; orderNotes: string; since: string; items: { id: number; name: string; variantName: string; quantity: number; note: string }[]
 }
 
 const LANES = [
@@ -59,7 +59,7 @@ export function KitchenBoard({ tickets }: { tickets: Ticket[] }) {
                     <ul className="mt-3 space-y-1.5">
                       {t.items.map((i) => (
                         <li key={i.id} className="flex items-start justify-between gap-2 text-sm">
-                          <span><strong className="mr-1.5 text-base">{i.quantity}×</strong>{i.name}{i.note && <span className="block text-xs font-semibold text-primary">↳ {i.note}</span>}</span>
+                          <span><strong className="mr-1.5 text-base">{i.quantity}×</strong>{i.name}{i.variantName && <span className="text-muted-foreground"> ({i.variantName})</span>}{i.note && <span className="block text-xs font-semibold text-primary">↳ {i.note}</span>}</span>
                           {t.items.length > 1 && (
                             <button type="button" disabled={pending} onClick={() => move([i.id], lane.next, `${i.name}: ${lane.action.toLowerCase()}`)}
                               className="shrink-0 rounded-md px-2 py-1 text-xs font-semibold text-primary hover:bg-secondary">{lane.action}</button>

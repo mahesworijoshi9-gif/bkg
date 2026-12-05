@@ -1,7 +1,7 @@
 import 'server-only'
 import { and, asc, desc, eq, ilike, inArray, ne, or, sql, type SQL } from 'drizzle-orm'
 import { db } from './db'
-import { diningTables, menuCategories, menuItems, orderItems, orders, settings, type ItemStatus } from './db/schema'
+import { diningTables, menuCategories, menuItemVariants, menuItems, orderItems, orders, settings, type ItemStatus } from './db/schema'
 import { TIME_ZONE } from './format'
 
 export async function getSettings() {
@@ -53,7 +53,18 @@ export async function listMenu({ availableOnly = false } = {}) {
   const items = await db.select().from(menuItems)
     .where(availableOnly ? eq(menuItems.isAvailable, true) : undefined)
     .orderBy(asc(menuItems.sortOrder), asc(menuItems.name))
-  return cats.map((c) => ({ ...c, items: items.filter((i) => i.categoryId === c.id) }))
+  const variants = await db.select().from(menuItemVariants)
+    .where(availableOnly ? eq(menuItemVariants.isAvailable, true) : undefined)
+    .orderBy(asc(menuItemVariants.sortOrder))
+  const varsByItem = new Map<number, (typeof variants)[number][]>()
+  for (const v of variants) {
+    if (!varsByItem.has(v.menuItemId)) varsByItem.set(v.menuItemId, [])
+    varsByItem.get(v.menuItemId)!.push(v)
+  }
+  return cats.map((c) => ({
+    ...c,
+    items: items.filter((i) => i.categoryId === c.id).map((i) => ({ ...i, variants: varsByItem.get(i.id) ?? [] })),
+  }))
 }
 
 export type OrderListFilter = { status?: 'open' | 'settled' | 'cancelled' | 'all'; q?: string; today?: boolean }
@@ -112,7 +123,7 @@ export type KitchenTicket = {
   source: 'staff' | 'qr'
   orderNotes: string
   since: Date
-  items: { id: number; name: string; quantity: number; note: string }[]
+  items: { id: number; name: string; variantName: string; quantity: number; note: string }[]
 }
 
 export async function kitchenTickets(): Promise<KitchenTicket[]> {
@@ -135,7 +146,7 @@ export async function kitchenTickets(): Promise<KitchenTicket[]> {
       map.set(key, t)
     }
     if (item.createdAt < t.since) t.since = item.createdAt
-    t.items.push({ id: item.id, name: item.name, quantity: item.quantity, note: item.note })
+    t.items.push({ id: item.id, name: item.name, variantName: item.variantName, quantity: item.quantity, note: item.note })
   }
   return [...map.values()].sort((a, b) => a.since.getTime() - b.since.getTime())
 }

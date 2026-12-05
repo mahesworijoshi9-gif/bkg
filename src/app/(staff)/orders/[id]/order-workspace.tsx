@@ -12,14 +12,16 @@ import {
   addOrderItems, cancelOrder, cancelOrderItem, moveOrderToTable, setItemsStatus, settleOrder, updateItemQuantity, updateOrderDetails,
 } from '@/lib/actions/orders'
 import { elapsedLabel, formatDateTime, ITEM_STATUS_LABEL, PAYMENT_LABEL } from '@/lib/format'
+import { PaymentQr } from '../payment-qr'
 import { computeBill, formatNPR, orderCode, toRupees } from '@/lib/money'
 import type { ItemStatus, Order, PaymentMethod } from '@/lib/db/schema'
 import { cn } from '@/lib/utils'
 
-type Line = { id: number; name: string; unitPrice: number; quantity: number; note: string; status: ItemStatus; createdAt: string }
+type Line = { id: number; name: string; variantName: string; unitPrice: number; originalUnitPrice: number; discountPercent: number; quantity: number; note: string; status: ItemStatus; createdAt: string }
 type OrderView = Omit<Order, 'createdAt' | 'settledAt'> & { createdAt: string; settledAt: string | null; items: Line[]; runningSubtotal: number }
-type MenuCat = { id: number; name: string; items: { id: number; name: string; price: number; isVeg: boolean }[] }
-type CartLine = { key: string; menuItemId: number; name: string; price: number; quantity: number; note: string }
+type MenuVariant = { id: number; name: string; isVeg: boolean; price: number; discountPercent: number }
+type MenuCat = { id: number; name: string; items: { id: number; name: string; price: number; isVeg: boolean; variants: MenuVariant[] }[] }
+type CartLine = { key: string; menuItemId: number; variantId: number | null; variantName: string; name: string; price: number; originalPrice: number; discountPercent: number; quantity: number; note: string }
 
 const field = 'mt-1.5 min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm font-normal'
 const METHODS: PaymentMethod[] = ['cash', 'card', 'fonepay', 'esewa', 'khalti', 'bank']
@@ -48,17 +50,21 @@ export function OrderWorkspace({ order, menu, rates, freeTables }: {
     after?.()
   })
 
-  function addToCart(i: { id: number; name: string; price: number }) {
+  const ep = (price: number, disc: number) => disc > 0 ? Math.round(price * (1 - disc / 100)) : price
+
+  function addToCart(item: MenuCat['items'][number], variant: MenuVariant | null) {
+    const price = variant ? ep(variant.price, variant.discountPercent) : item.price
+    const key = variant ? `${item.id}-${variant.id}` : String(item.id)
     setCart((c) => {
-      const existing = c.find((l) => l.menuItemId === i.id && !l.note)
+      const existing = c.find((l) => l.key === key && !l.note)
       if (existing) return c.map((l) => l === existing ? { ...l, quantity: Math.min(99, l.quantity + 1) } : l)
-      return [...c, { key: `${i.id}-${Date.now()}`, menuItemId: i.id, name: i.name, price: i.price, quantity: 1, note: '' }]
+      return [...c, { key, menuItemId: item.id, variantId: variant?.id ?? null, variantName: variant?.name ?? '', name: item.name, price, originalPrice: variant?.price ?? item.price, discountPercent: variant?.discountPercent ?? 0, quantity: 1, note: '' }]
     })
   }
   const cartTotal = cart.reduce((s, l) => s + l.price * l.quantity, 0)
 
   function sendToKitchen() {
-    act(() => addOrderItems(order.id, cart.map(({ menuItemId, quantity, note }) => ({ menuItemId, quantity, note }))),
+    act(() => addOrderItems(order.id, cart.map(({ menuItemId, variantId, quantity, note }) => ({ menuItemId, ...(variantId != null ? { variantId } : {}), quantity, note }))),
       `${cart.reduce((s, l) => s + l.quantity, 0)} item(s) sent to the kitchen`, () => setCart([]))
   }
 
@@ -104,11 +110,38 @@ export function OrderWorkspace({ order, menu, rates, freeTables }: {
             <div className="grid grid-cols-2 gap-2 p-4 sm:grid-cols-3 2xl:grid-cols-4">
               {visible.map((i) => {
                 const inCart = cart.filter((l) => l.menuItemId === i.id).reduce((s, l) => s + l.quantity, 0)
+                const isVegItem = i.variants.length > 0 ? i.variants.every((v) => v.isVeg) : i.isVeg
+                if (i.variants.length > 1) {
+                  return (
+                    <div key={i.id} className={cn('relative flex min-h-24 flex-col rounded-panel border p-3 gap-1.5', inCart ? 'border-primary bg-primary/5' : 'border-border')}>
+                      <span className="flex items-start gap-1 text-sm font-semibold leading-snug">{isVegItem && <Leaf size={13} className="mt-0.5 shrink-0 text-emerald-700" />}{i.name}</span>
+                      <div className="flex flex-col gap-1">
+                        {i.variants.map((v) => {
+                          const vInCart = cart.filter((l) => l.menuItemId === i.id && l.variantId === v.id).reduce((s, l) => s + l.quantity, 0)
+                          return (
+                            <button key={v.id} type="button" onClick={() => addToCart(i, v)}
+                              className={cn('flex items-center justify-between rounded-md px-2 py-1 text-left text-xs transition-colors hover:bg-secondary', vInCart > 0 ? 'bg-primary/10 font-semibold' : '')}>
+                              <span className="flex items-center gap-1">{v.isVeg && <Leaf size={11} className="text-emerald-700" />}{v.name}</span>
+                              <span className="flex items-center gap-1 ml-1">
+                                {v.discountPercent > 0 && <span className="line-through opacity-50">{formatNPR(v.price)}</span>}
+                                <span>{formatNPR(ep(v.price, v.discountPercent))}</span>
+                                {vInCart > 0 && <span className="grid size-5 place-items-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground">{vInCart}</span>}
+                              </span>
+                            </button>
+                          )
+                        })}
+                      </div>
+                      {inCart > 0 && <span className="absolute right-2 top-2 grid size-6 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground">{inCart}</span>}
+                    </div>
+                  )
+                }
+                const v = i.variants[0] ?? null
+                const displayPrice = v ? ep(v.price, v.discountPercent) : i.price
                 return (
-                  <button key={i.id} type="button" onClick={() => addToCart(i)}
+                  <button key={i.id} type="button" onClick={() => addToCart(i, v)}
                     className={cn('relative flex min-h-24 flex-col justify-between rounded-panel border p-3 text-left transition-colors hover:border-primary', inCart ? 'border-primary bg-primary/5' : 'border-border')}>
-                    <span className="flex items-start gap-1 text-sm font-semibold leading-snug">{i.isVeg && <Leaf size={13} className="mt-0.5 shrink-0 text-emerald-700" />}{i.name}</span>
-                    <span className="mt-2 text-sm text-muted-foreground">{formatNPR(i.price)}</span>
+                    <span className="flex items-start gap-1 text-sm font-semibold leading-snug">{(v ? v.isVeg : i.isVeg) && <Leaf size={13} className="mt-0.5 shrink-0 text-emerald-700" />}{i.name}{v && <span className="font-normal text-muted-foreground"> · {v.name}</span>}</span>
+                    <span className="mt-2 text-sm text-muted-foreground">{formatNPR(displayPrice)}</span>
                     {inCart > 0 && <span className="absolute right-2 top-2 grid size-6 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground">{inCart}</span>}
                   </button>
                 )
@@ -130,7 +163,7 @@ export function OrderWorkspace({ order, menu, rates, freeTables }: {
                   {cart.map((l) => (
                     <li key={l.key} className="px-4 py-3">
                       <div className="flex items-center gap-2">
-                        <span className="min-w-0 flex-1 text-sm font-semibold">{l.name}</span>
+                        <span className="min-w-0 flex-1 text-sm font-semibold">{l.name}{l.variantName && <span className="font-normal text-muted-foreground"> ({l.variantName})</span>}</span>
                         <div className="flex items-center rounded-full border border-border">
                           <button type="button" aria-label={`One less ${l.name}`} className="grid size-8 place-items-center" onClick={() => setCart((c) => c.flatMap((x) => x.key !== l.key ? [x] : x.quantity > 1 ? [{ ...x, quantity: x.quantity - 1 }] : []))}><Minus size={14} /></button>
                           <span className="w-6 text-center text-sm font-semibold">{l.quantity}</span>
@@ -161,8 +194,17 @@ export function OrderWorkspace({ order, menu, rates, freeTables }: {
                   <li key={i.id} className={cn('px-4 py-3', i.status === 'cancelled' && 'opacity-60')}>
                     <div className="flex items-start gap-2">
                       <div className="min-w-0 flex-1">
-                        <p className={cn('text-sm font-semibold', i.status === 'cancelled' && 'line-through')}>{i.quantity}× {i.name}</p>
-                        {i.note && <p className="text-xs text-muted-foreground">“{i.note}”</p>}
+                        <p className={cn('text-sm font-semibold', i.status === 'cancelled' && 'line-through')}>{i.quantity}× {i.name}{i.variantName && <span className="font-normal text-muted-foreground"> ({i.variantName})</span>}</p>
+                        {i.discountPercent > 0 ? (
+                          <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs">
+                            <span className="text-muted-foreground line-through">{formatNPR(i.originalUnitPrice)}</span>
+                            <span className="rounded bg-rose-100 px-1 py-0.5 font-semibold text-rose-700">{i.discountPercent}% off</span>
+                            <span className="text-muted-foreground">{formatNPR(i.unitPrice)} / item</span>
+                          </p>
+                        ) : (
+                          <p className="mt-0.5 text-xs text-muted-foreground">{formatNPR(i.unitPrice)} / item</p>
+                        )}
+                        {i.note && <p className="text-xs text-muted-foreground">"{i.note}"</p>}
                         <div className="mt-1.5 flex flex-wrap items-center gap-2">
                           <StatusPill tone={i.status}>{ITEM_STATUS_LABEL[i.status]}</StatusPill>
                           {isOpen && i.status !== 'cancelled' && i.status !== 'served' && <span className="text-xs text-muted-foreground">{elapsedLabel(i.createdAt)}</span>}
@@ -304,6 +346,7 @@ function SettleDialog({ open, onClose, subtotal, rates, pending, onSubmit }: {
               {METHODS.map((m) => <button key={m} type="button" aria-pressed={method === m} onClick={() => setMethod(m)} className={cn('min-h-11 rounded-md border text-sm font-semibold', method === m ? 'border-primary bg-primary text-primary-foreground' : 'border-border hover:border-primary/40')}>{PAYMENT_LABEL[m]}</button>)}
             </div>
           </fieldset>
+          <PaymentQr method={method} />
           {method === 'cash' && (
             <div className="grid grid-cols-2 items-end gap-3">
               <label className="block text-sm font-semibold">Cash received (Rs)

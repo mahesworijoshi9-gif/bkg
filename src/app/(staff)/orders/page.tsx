@@ -1,14 +1,15 @@
 import Link from 'next/link'
 import { connection } from 'next/server'
-import { Plus, Search } from 'lucide-react'
+import { Eye, Plus, Printer, Search } from 'lucide-react'
 import { AutoRefresh } from '@/components/auto-refresh'
 import { PageHeader } from '@/components/page-header'
 import { StatusPill } from '@/components/status'
 import { Button } from '@/components/ui/button'
-import { listOrders } from '@/lib/queries'
+import { getSettings, listOrders } from '@/lib/queries'
 import { formatNPR, orderCode } from '@/lib/money'
 import { elapsedLabel, formatDateTime, PAYMENT_LABEL } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { SettleButton } from './settle-button'
 
 export const metadata = { title: 'Orders' }
 
@@ -25,7 +26,8 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const sp = await searchParams
   const status: TabKey = TABS.some((t) => t.key === sp.status) ? (sp.status as TabKey) : 'open'
   const today = sp.today === '1'
-  const rows = await listOrders({ status, q: sp.q, today })
+  const [rows, cfg] = await Promise.all([listOrders({ status, q: sp.q, today }), getSettings()])
+  const rates = { vat: Number(cfg.vatRate), service: Number(cfg.serviceChargeRate) }
   const now = Date.now()
   const total = rows.filter((r) => r.status === 'settled').reduce((s, r) => s + r.total, 0)
   const qs = (o: Record<string, string | undefined>) => {
@@ -60,7 +62,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px] text-left text-sm">
             <thead className="bg-secondary/70 text-xs uppercase tracking-wide text-muted-foreground">
-              <tr><th className="px-5 py-3">Order</th><th className="px-5 py-3">Items</th><th className="px-5 py-3">Time</th><th className="px-5 py-3">Status</th><th className="px-5 py-3 text-right">Amount</th></tr>
+              <tr><th className="px-5 py-3">Order</th><th className="px-5 py-3">Items</th><th className="px-5 py-3">Time</th><th className="px-5 py-3">Status</th><th className="px-5 py-3 text-right">Amount</th><th className="px-3 py-3"><span className="sr-only">Actions</span></th></tr>
             </thead>
             <tbody className="divide-y divide-border">
               {rows.map((o) => (
@@ -72,19 +74,28 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                   <td className="max-w-sm px-5 py-3 text-muted-foreground"><Link href={`/orders/${o.id}`} className="line-clamp-2">{o.summary || '—'}</Link></td>
                   <td className="whitespace-nowrap px-5 py-3 text-muted-foreground">{o.status === 'open' ? elapsedLabel(o.createdAt, now) : formatDateTime(o.settledAt ?? o.createdAt)}</td>
                   <td className="px-5 py-3">
-                    <div className="flex flex-wrap gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       {o.status === 'open' ? <>
                         {o.pendingCount > 0 && <StatusPill tone="preparing">{o.pendingCount} cooking</StatusPill>}
                         {o.readyCount > 0 && <StatusPill tone="ready">{o.readyCount} ready</StatusPill>}
                         {o.pendingCount === 0 && o.readyCount === 0 && <StatusPill tone="open">{o.itemCount ? 'Served' : 'No items'}</StatusPill>}
+                        {o.pendingCount === 0 && o.readyCount === 0 && o.itemCount > 0 && (
+                          <SettleButton orderId={o.id} subtotal={o.runningSubtotal} rates={rates} />
+                        )}
                       </> : <StatusPill tone={o.status}>{o.status === 'settled' ? `Paid · ${o.paymentMethod ? PAYMENT_LABEL[o.paymentMethod] : ''}` : 'Cancelled'}</StatusPill>}
                       {o.source === 'qr' && <StatusPill tone="qr">QR</StatusPill>}
                     </div>
                   </td>
                   <td className="whitespace-nowrap px-5 py-3 text-right font-semibold">{formatNPR(o.status === 'settled' ? o.total : o.runningSubtotal)}</td>
+                  <td className="whitespace-nowrap px-3 py-3">
+                    <div className="flex items-center justify-end gap-1">
+                      <Link href={`/orders/${o.id}`} className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground" aria-label="View order"><Eye size={15} /></Link>
+                      {o.status === 'settled' && <Link href={`/print/receipt/${o.id}`} target="_blank" className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground" aria-label="Print receipt"><Printer size={15} /></Link>}
+                    </div>
+                  </td>
                 </tr>
               ))}
-              {rows.length === 0 && <tr><td colSpan={5} className="px-5 py-12 text-center"><p className="font-semibold">No orders here</p><p className="mt-1 text-sm text-muted-foreground">Try another tab or search term.</p></td></tr>}
+              {rows.length === 0 && <tr><td colSpan={6} className="px-5 py-12 text-center"><p className="font-semibold">No orders here</p><p className="mt-1 text-sm text-muted-foreground">Try another tab or search term.</p></td></tr>}
             </tbody>
           </table>
         </div>

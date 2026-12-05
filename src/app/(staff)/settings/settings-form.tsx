@@ -1,20 +1,23 @@
 'use client'
 
-import { useTransition } from 'react'
+import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { saveSettings } from '@/lib/actions/settings'
 
-type S = { restaurantName: string; address: string; phone: string; panNumber: string; vatRate: number; serviceChargeRate: number; qrOrderingEnabled: boolean; receiptFooter: string }
+type S = { restaurantName: string; address: string; phone: string; panNumber: string; taxNumberType: string; vatRate: number; serviceChargeRate: number; qrOrderingEnabled: boolean; receiptFooter: string }
 const field = 'mt-1.5 min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm font-normal'
 
 export function SettingsForm({ initial }: { initial: S }) {
   const [pending, start] = useTransition()
+  const [taxType, setTaxType] = useState<'pan' | 'vat'>((initial.taxNumberType as 'pan' | 'vat') || 'pan')
+
   function submit(f: FormData) {
     start(async () => {
       const res = await saveSettings({
         restaurantName: String(f.get('restaurantName')), address: String(f.get('address')), phone: String(f.get('phone')),
-        panNumber: String(f.get('panNumber')), vatRate: Number(f.get('vatRate')), serviceChargeRate: Number(f.get('serviceChargeRate')),
+        panNumber: String(f.get('panNumber')), taxNumberType: taxType,
+        vatRate: Number(f.get('vatRate')), serviceChargeRate: Number(f.get('serviceChargeRate')),
         qrOrderingEnabled: f.get('qrOrderingEnabled') === 'on', receiptFooter: String(f.get('receiptFooter')),
       })
       if (!res.ok) return void toast.error(res.error)
@@ -28,7 +31,21 @@ export function SettingsForm({ initial }: { initial: S }) {
         <label className="block text-sm font-semibold sm:col-span-2">Restaurant name<input name="restaurantName" required maxLength={80} defaultValue={initial.restaurantName} className={field} /></label>
         <label className="block text-sm font-semibold sm:col-span-2">Address<input name="address" maxLength={160} defaultValue={initial.address} className={field} /></label>
         <label className="block text-sm font-semibold">Phone<input name="phone" maxLength={40} defaultValue={initial.phone} className={field} /></label>
-        <label className="block text-sm font-semibold">PAN / VAT number<input name="panNumber" maxLength={20} defaultValue={initial.panNumber} className={field} /></label>
+        <div className="block">
+          <p className="text-sm font-semibold">Tax number</p>
+          <div className="mt-1.5 flex gap-2">
+            <select
+              value={taxType}
+              onChange={(e) => setTaxType(e.target.value as 'pan' | 'vat')}
+              className="min-h-11 rounded-md border border-input bg-background px-3 text-sm font-normal"
+              aria-label="Tax number type"
+            >
+              <option value="pan">PAN</option>
+              <option value="vat">VAT</option>
+            </select>
+            <input name="panNumber" maxLength={20} defaultValue={initial.panNumber} placeholder={taxType === 'pan' ? 'PAN number' : 'VAT number'} className={`${field} mt-0 flex-1`} />
+          </div>
+        </div>
         <label className="block text-sm font-semibold sm:col-span-2">Receipt footer<input name="receiptFooter" maxLength={200} defaultValue={initial.receiptFooter} className={field} /></label>
       </section>
       <section className="grid gap-4 rounded-panel border border-border bg-card p-5 sm:grid-cols-2">

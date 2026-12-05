@@ -16,6 +16,7 @@ export const settings = pgTable('settings', {
   address: text('address').notNull().default(''),
   phone: text('phone').notNull().default(''),
   panNumber: text('pan_number').notNull().default(''),
+  taxNumberType: text('tax_number_type').notNull().default('pan'),
   vatRate: numeric('vat_rate', { precision: 5, scale: 2 }).notNull().default('13'),
   serviceChargeRate: numeric('service_charge_rate', { precision: 5, scale: 2 }).notNull().default('10'),
   qrOrderingEnabled: boolean('qr_ordering_enabled').notNull().default(true),
@@ -51,10 +52,23 @@ export const menuItems = pgTable('menu_items', {
   price: integer('price').notNull(),
   isVeg: boolean('is_veg').notNull().default(false),
   isAvailable: boolean('is_available').notNull().default(true),
+  discountPercent: integer('discount_percent').notNull().default(0),
   sortOrder: integer('sort_order').notNull().default(0),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index('menu_items_category_idx').on(t.categoryId)])
+
+export const menuItemVariants = pgTable('menu_item_variants', {
+  id: serial('id').primaryKey(),
+  menuItemId: integer('menu_item_id').notNull().references(() => menuItems.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  isVeg: boolean('is_veg').notNull().default(false),
+  price: integer('price').notNull(),
+  discountPercent: integer('discount_percent').notNull().default(0),
+  isAvailable: boolean('is_available').notNull().default(true),
+  sortOrder: integer('sort_order').notNull().default(0),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('menu_item_variants_item_idx').on(t.menuItemId)])
 
 export const orders = pgTable('orders', {
   id: serial('id').primaryKey(),
@@ -90,6 +104,10 @@ export const orderItems = pgTable('order_items', {
   menuItemId: integer('menu_item_id').references(() => menuItems.id, { onDelete: 'set null' }),
   name: text('name').notNull(),
   unitPrice: integer('unit_price').notNull(),
+  originalUnitPrice: integer('original_unit_price').notNull().default(0),
+  discountPercent: integer('discount_percent').notNull().default(0),
+  variantId: integer('variant_id').references(() => menuItemVariants.id, { onDelete: 'set null' }),
+  variantName: text('variant_name').notNull().default(''),
   quantity: integer('quantity').notNull().default(1),
   note: text('note').notNull().default(''),
   status: itemStatusEnum('status').notNull().default('new'),
@@ -101,6 +119,7 @@ export const orderItems = pgTable('order_items', {
 ])
 
 export type Settings = typeof settings.$inferSelect
+export type MenuItemVariant = typeof menuItemVariants.$inferSelect
 export type DiningTable = typeof diningTables.$inferSelect
 export type MenuCategory = typeof menuCategories.$inferSelect
 export type MenuItem = typeof menuItems.$inferSelect

@@ -63,6 +63,30 @@ export async function regenerateTableQr(id: number) {
   })
 }
 
+const bulkTableSchema = z.object({
+  namePrefix: z.string().trim().min(1, 'Give the table group a name').max(38),
+  quantity: z.coerce.number().int().min(1).max(50),
+  startingNumber: z.coerce.number().int().min(1).default(1),
+  seats: z.coerce.number().int().min(1, 'Seats must be at least 1').max(50),
+  area: z.string().trim().max(40).default(''),
+})
+
+export async function createTablesBulk(input: z.input<typeof bulkTableSchema>) {
+  return run(async () => {
+    await assertSession()
+    const data = bulkTableSchema.parse(input)
+    const values = Array.from({ length: data.quantity }, (_, i) => ({
+      name: `${data.namePrefix} ${data.startingNumber + i}`,
+      seats: data.seats,
+      area: data.area,
+      qrToken: newToken(),
+    }))
+    const rows = await db.insert(diningTables).values(values).returning()
+    revalidatePath('/', 'layout')
+    return rows.length
+  })
+}
+
 export async function deleteTable(id: number) {
   return run(async () => {
     await assertSession()

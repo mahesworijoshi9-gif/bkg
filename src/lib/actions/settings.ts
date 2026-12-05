@@ -12,6 +12,7 @@ const schema = z.object({
   address: z.string().trim().max(160).default(''),
   phone: z.string().trim().max(40).default(''),
   panNumber: z.string().trim().max(20).default(''),
+  taxNumberType: z.enum(['pan', 'vat']).default('pan'),
   vatRate: z.coerce.number().min(0).max(100),
   serviceChargeRate: z.coerce.number().min(0).max(100),
   qrOrderingEnabled: z.boolean(),

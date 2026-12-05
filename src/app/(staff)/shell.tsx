@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation'
 import { ClipboardList, CookingPot, LayoutDashboard, LogOut, Menu, Plus, Settings2, Soup, Table2, UserRound, X } from 'lucide-react'
 import Brand from '@/components/brand'
 import { Button } from '@/components/ui/button'
+import { ThemeToggle } from '@/components/theme-toggle'
 import { logout } from '@/app/login/actions'
 import { cn } from '@/lib/utils'
 
@@ -55,11 +56,12 @@ export function StaffShell({ children, user, restaurantName }: { children: React
             <button type="button" className="grid size-11 place-items-center rounded-md hover:bg-secondary lg:hidden" aria-label="Open navigation" onClick={() => setOpen(true)}><Menu size={20} /></button>
             <div className="text-sm text-muted-foreground">Workspace <span className="mx-2">/</span><span className="font-semibold text-foreground">{current?.name ?? 'Overview'}</span></div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1">
             <div className="hidden items-center gap-2 sm:flex">
               <span className="grid size-9 place-items-center rounded-full bg-secondary text-primary"><UserRound size={17} aria-hidden="true" /></span>
               <span className="text-sm font-medium">{user}</span>
             </div>
+            <ThemeToggle />
             <form action={logout}>
               <Button variant="ghost" type="submit" className="min-h-11 gap-2 px-3 text-sm"><LogOut size={16} aria-hidden="true" /><span className="hidden sm:inline">Sign out</span></Button>
             </form>

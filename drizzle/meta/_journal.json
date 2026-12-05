@@ -8,6 +8,34 @@
       "when": 1796417874101,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796424149696,
+      "tag": "0001_menu_item_discount",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796425400611,
+      "tag": "0002_order_item_discount",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796426609028,
+      "tag": "0003_menu_item_variants",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796428443919,
+      "tag": "0004_settings_tax_number_type",
+      "breakpoints": true
     }
   ]
 }

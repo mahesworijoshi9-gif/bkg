@@ -25,8 +25,8 @@ export default async function OrderPage({ params }: PageProps<'/orders/[id]'>) {
       {order.status === 'open' && <AutoRefresh ms={6000} />}
       <OrderWorkspace
         order={{ ...order, createdAt: order.createdAt.toISOString(), settledAt: order.settledAt?.toISOString() ?? null,
-          items: order.items.map((i) => ({ id: i.id, name: i.name, unitPrice: i.unitPrice, quantity: i.quantity, note: i.note, status: i.status, createdAt: i.createdAt.toISOString() })) }}
-        menu={menu.filter((c) => c.items.length).map((c) => ({ id: c.id, name: c.name, items: c.items.map((i) => ({ id: i.id, name: i.name, price: i.price, isVeg: i.isVeg })) }))}
+          items: order.items.map((i) => ({ id: i.id, name: i.name, variantName: i.variantName, unitPrice: i.unitPrice, originalUnitPrice: i.originalUnitPrice, discountPercent: i.discountPercent, quantity: i.quantity, note: i.note, status: i.status, createdAt: i.createdAt.toISOString() })) }}
+        menu={menu.filter((c) => c.items.length).map((c) => ({ id: c.id, name: c.name, items: c.items.map((i) => ({ id: i.id, name: i.name, price: i.price, isVeg: i.isVeg, variants: (i.variants ?? []).map((v) => ({ id: v.id, name: v.name, isVeg: v.isVeg, price: v.price, discountPercent: v.discountPercent })) })) }))}
         rates={{ vat: Number(settings.vatRate), service: Number(settings.serviceChargeRate) }}
         freeTables={tables.filter((t) => t.isActive && !t.openOrder).map((t) => ({ id: t.id, name: t.name }))}
       />

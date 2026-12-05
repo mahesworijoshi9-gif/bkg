@@ -14,6 +14,7 @@ const guestSchema = z.object({
   notes: z.string().trim().max(240).default(''),
   lines: z.array(z.object({
     menuItemId: z.coerce.number().int().positive(),
+    variantId: z.coerce.number().int().positive().optional(),
     quantity: z.coerce.number().int().min(1).max(20),
     note: z.string().trim().max(120).default(''),
   })).min(1, 'Your basket is empty').max(30),

@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { ShoppingBag, Utensils } from 'lucide-react'
+import { Search, ShoppingBag, Utensils, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { createOrder } from '@/lib/actions/orders'
 import { orderCode } from '@/lib/money'
@@ -17,6 +17,11 @@ export function NewOrderForm({ tables, defaultTable }: { tables: T[]; defaultTab
   const [pending, start] = useTransition()
   const [type, setType] = useState<'dine_in' | 'takeaway'>('dine_in')
   const [tableId, setTableId] = useState<number | null>(defaultTable ?? null)
+  const [tableQ, setTableQ] = useState('')
+
+  const filteredTables = tableQ
+    ? tables.filter((t) => `${t.name} ${t.area}`.toLowerCase().includes(tableQ.toLowerCase()))
+    : tables
 
   function submit(form: FormData) {
     const common = { customerName: String(form.get('customerName') ?? ''), guestCount: Number(form.get('guestCount') || 1), notes: String(form.get('notes') ?? '') }
@@ -42,8 +47,13 @@ export function NewOrderForm({ tables, defaultTable }: { tables: T[]; defaultTab
         {type === 'dine_in' && (
           <fieldset className="mt-6">
             <legend className="text-sm font-semibold">Table</legend>
+            <div className="mt-2 flex items-center gap-2 rounded-md border border-input bg-background px-3 h-11">
+              <Search size={15} className="shrink-0 text-muted-foreground" />
+              <input value={tableQ} onChange={(e) => setTableQ(e.target.value)} placeholder="Find a table…" className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
+              {tableQ && <button type="button" onClick={() => setTableQ('')} className="text-muted-foreground hover:text-foreground"><X size={14} /></button>}
+            </div>
             <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
-              {tables.map((t) => {
+              {filteredTables.map((t) => {
                 const busy = t.openOrderId !== null
                 return (
                   <button key={t.id} type="button" aria-pressed={tableId === t.id}
@@ -56,6 +66,7 @@ export function NewOrderForm({ tables, defaultTable }: { tables: T[]; defaultTab
               })}
             </div>
             {tables.length === 0 && <p className="mt-3 text-sm text-muted-foreground">No tables yet. Add them on the Tables page.</p>}
+            {tables.length > 0 && filteredTables.length === 0 && tableQ && <p className="mt-3 text-sm text-muted-foreground">No tables match &ldquo;{tableQ}&rdquo;.</p>}
           </fieldset>
         )}
       </section>

@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react'
 import { toast } from 'sonner'
-import { CheckCircle2, Leaf, Minus, Plus, ShoppingBag } from 'lucide-react'
+import { CheckCircle2, Leaf, Minus, Plus, Search, ShoppingBag, X } from 'lucide-react'
 import { StatusPill } from '@/components/status'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -11,29 +11,127 @@ import { ITEM_STATUS_LABEL } from '@/lib/format'
 import { formatNPR } from '@/lib/money'
 import type { ItemStatus } from '@/lib/db/schema'
 
-type Cat = { id: number; name: string; items: { id: number; name: string; description: string; price: number; isVeg: boolean }[] }
+type Variant = { id: number; name: string; isVeg: boolean; price: number; discountPercent: number }
+type Cat = { id: number; name: string; items: { id: number; name: string; description: string; price: number; isVeg: boolean; discountPercent: number; variants: Variant[] }[] }
 type Current = { id: number; name: string; quantity: number; status: ItemStatus; unitPrice: number }
+
+const ep = (price: number, disc: number) => disc > 0 ? Math.round(price * (1 - disc / 100)) : price
+const bKey = (itemId: number, variantId?: number) => variantId != null ? `${itemId}-${variantId}` : String(itemId)
 
 export function GuestMenu({ token, menu, current, canOrder }: { token: string; menu: Cat[]; current: Current[]; canOrder: boolean }) {
   const [pending, start] = useTransition()
-  const [basket, setBasket] = useState<Record<number, number>>({})
+  const [basket, setBasket] = useState<Record<string, number>>({})
   const [review, setReview] = useState(false)
   const [placed, setPlaced] = useState(false)
+  const [itemQ, setItemQ] = useState('')
   const all = menu.flatMap((c) => c.items)
-  const lines = Object.entries(basket).filter(([, q]) => q > 0).map(([id, q]) => ({ item: all.find((i) => i.id === Number(id))!, q })).filter((l) => l.item)
+  const searchResults = itemQ
+    ? all.filter((i) => `${i.name} ${i.description}`.toLowerCase().includes(itemQ.toLowerCase()))
+    : null
+
+  const change = (itemId: number, variantId: number | undefined, d: number) => {
+    const k = bKey(itemId, variantId)
+    setBasket((b) => ({ ...b, [k]: Math.max(0, Math.min(20, (b[k] ?? 0) + d)) }))
+  }
+
+  const lines = Object.entries(basket)
+    .filter(([, q]) => q > 0)
+    .map(([key, q]) => {
+      const [itemIdStr, variantIdStr] = key.split('-')
+      const item = all.find((i) => i.id === Number(itemIdStr))
+      const variant = variantIdStr ? item?.variants.find((v) => v.id === Number(variantIdStr)) ?? null : null
+      return { item, variant: variant ?? null, q }
+    })
+    .filter((l): l is { item: Cat['items'][number]; variant: Variant | null; q: number } => l.item != null)
+
   const count = lines.reduce((s, l) => s + l.q, 0)
-  const total = lines.reduce((s, l) => s + l.q * l.item.price, 0)
-  const change = (id: number, d: number) => setBasket((b) => ({ ...b, [id]: Math.max(0, Math.min(20, (b[id] ?? 0) + d)) }))
+  const lineEp = (item: Cat['items'][number], variant: Variant | null) =>
+    variant ? ep(variant.price, variant.discountPercent) : ep(item.price, item.discountPercent)
+  const total = lines.reduce((s, l) => s + l.q * lineEp(l.item, l.variant), 0)
 
   function submit(f: FormData) {
     start(async () => {
       const res = await placeGuestOrder({
         token, customerName: String(f.get('name') ?? ''), notes: String(f.get('notes') ?? ''),
-        lines: lines.map((l) => ({ menuItemId: l.item.id, quantity: l.q, note: '' })),
+        lines: lines.map((l) => ({ menuItemId: l.item.id, ...(l.variant ? { variantId: l.variant.id } : {}), quantity: l.q, note: '' })),
       })
       if (!res.ok) return void toast.error(res.error)
       setBasket({}); setReview(false); setPlaced(true)
     })
+  }
+
+  function renderItem(i: Cat['items'][number]) {
+    const multiVariant = i.variants.length > 1
+    const singleVariant = i.variants.length === 1 ? i.variants[0] : null
+    const noVariants = i.variants.length === 0
+    return (
+      <li key={i.id} className="rounded-panel border border-border bg-card p-4">
+        <div className={multiVariant ? '' : 'flex items-center gap-3'}>
+          <div className="min-w-0 flex-1">
+            <p className="flex items-center gap-1.5 font-semibold">
+              {(noVariants ? i.isVeg : i.variants.every((v) => v.isVeg)) && <Leaf size={14} className="text-emerald-700" aria-label="Vegetarian" />}
+              {i.name}
+            </p>
+            {i.description && <p className="mt-0.5 text-sm text-muted-foreground">{i.description}</p>}
+            {noVariants && (i.discountPercent > 0 ? (
+              <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-bold text-rose-700">{i.discountPercent}% OFF</span>
+                <span className="text-sm text-muted-foreground line-through">{formatNPR(i.price)}</span>
+                <span className="text-sm font-semibold">{formatNPR(ep(i.price, i.discountPercent))}</span>
+              </div>
+            ) : <p className="mt-1 text-sm font-semibold">{formatNPR(i.price)}</p>)}
+            {singleVariant && (singleVariant.discountPercent > 0 ? (
+              <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-bold text-rose-700">{singleVariant.discountPercent}% OFF</span>
+                <span className="text-sm text-muted-foreground line-through">{formatNPR(singleVariant.price)}</span>
+                <span className="text-sm font-semibold">{formatNPR(ep(singleVariant.price, singleVariant.discountPercent))}</span>
+              </div>
+            ) : <p className="mt-1 text-sm font-semibold">{formatNPR(singleVariant.price)}</p>)}
+            {multiVariant && (
+              <div className="mt-3 space-y-2">
+                {i.variants.map((v) => {
+                  const qty = basket[bKey(i.id, v.id)] ?? 0
+                  const vp = ep(v.price, v.discountPercent)
+                  return (
+                    <div key={v.id} className="flex items-center gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">{v.isVeg && <Leaf size={12} className="text-emerald-700" />}<span className="text-sm font-medium">{v.name}</span></div>
+                        {v.discountPercent > 0 ? (
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                            <span className="rounded-full bg-rose-100 px-1.5 py-0.5 text-xs font-bold text-rose-700">{v.discountPercent}% OFF</span>
+                            <span className="text-xs text-muted-foreground line-through">{formatNPR(v.price)}</span>
+                            <span className="text-xs font-semibold">{formatNPR(vp)}</span>
+                          </div>
+                        ) : <p className="text-xs font-semibold">{formatNPR(vp)}</p>}
+                      </div>
+                      {canOrder && (qty === 0
+                        ? <Button size="sm" variant="outline" onClick={() => change(i.id, v.id, 1)} aria-label={`Add ${i.name} ${v.name}`}><Plus /> Add</Button>
+                        : <div className="flex items-center rounded-full border border-primary">
+                            <button type="button" className="grid size-8 place-items-center" onClick={() => change(i.id, v.id, -1)}><Minus size={14} /></button>
+                            <span className="w-6 text-center font-semibold">{qty}</span>
+                            <button type="button" className="grid size-8 place-items-center" onClick={() => change(i.id, v.id, 1)}><Plus size={14} /></button>
+                          </div>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+          {canOrder && !multiVariant && (() => {
+            const variantId = singleVariant?.id
+            const qty = basket[bKey(i.id, variantId)] ?? 0
+            return qty === 0
+              ? <Button size="sm" variant="outline" onClick={() => change(i.id, variantId, 1)} aria-label={`Add ${i.name}`}><Plus /> Add</Button>
+              : <div className="flex items-center rounded-full border border-primary">
+                  <button type="button" className="grid size-9 place-items-center" onClick={() => change(i.id, variantId, -1)}><Minus size={15} /></button>
+                  <span className="w-6 text-center font-semibold">{qty}</span>
+                  <button type="button" className="grid size-9 place-items-center" onClick={() => change(i.id, variantId, 1)}><Plus size={15} /></button>
+                </div>
+          })()}
+        </div>
+      </li>
+    )
   }
 
   return (
@@ -41,45 +139,39 @@ export function GuestMenu({ token, menu, current, canOrder }: { token: string; m
       {placed && (
         <div role="status" className="mt-5 flex items-start gap-3 rounded-panel bg-emerald-600/10 p-4 text-emerald-900">
           <CheckCircle2 className="mt-0.5 shrink-0" />
-          <div><p className="font-semibold">Order received — the kitchen has it.</p><p className="text-sm">You can add more any time. Pay at the counter when you’re done.</p></div>
+          <div><p className="font-semibold">Order received — the kitchen has it.</p><p className="text-sm">You can add more any time. Pay at the counter when you're done.</p></div>
         </div>
       )}
       {current.length > 0 && (
         <section className="mt-5 rounded-panel border border-border bg-card p-4">
-          <h2 className="font-display text-lg font-semibold">Your table’s order</h2>
+          <h2 className="font-display text-lg font-semibold">Your table's order</h2>
           <ul className="mt-2 divide-y divide-border">
             {current.map((c) => <li key={c.id} className="flex items-center justify-between gap-2 py-2 text-sm"><span>{c.quantity}× {c.name}</span><StatusPill tone={c.status}>{ITEM_STATUS_LABEL[c.status]}</StatusPill></li>)}
           </ul>
           <p className="mt-2 flex justify-between border-t border-border pt-2 text-sm font-semibold"><span>So far (before charges)</span><span>{formatNPR(current.reduce((s, c) => s + c.quantity * c.unitPrice, 0))}</span></p>
         </section>
       )}
-      {!canOrder && <p className="mt-5 rounded-panel bg-accent/20 p-4 text-sm">Ordering from the table is paused right now. Please tell our staff what you’d like.</p>}
+      {!canOrder && <p className="mt-5 rounded-panel bg-accent/20 p-4 text-sm">Ordering from the table is paused right now. Please tell our staff what you'd like.</p>}
 
-      <nav className="sticky top-0 z-10 -mx-4 mt-5 flex gap-2 overflow-x-auto bg-secondary/95 px-4 py-3 backdrop-blur" aria-label="Menu sections">
-        {menu.map((c) => <a key={c.id} href={`#cat-${c.id}`} className="whitespace-nowrap rounded-full bg-card px-4 py-2 text-sm font-medium shadow-raised">{c.name}</a>)}
+      <nav className="sticky top-0 z-10 -mx-4 mt-5 bg-secondary/95 px-4 pb-2 pt-3 backdrop-blur" aria-label="Menu sections">
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {menu.map((c) => <a key={c.id} href={`#cat-${c.id}`} className="whitespace-nowrap rounded-full bg-card px-4 py-2 text-sm font-medium shadow-raised">{c.name}</a>)}
+        </div>
+        <div className="mt-2 flex items-center gap-2 rounded-md border border-input bg-background px-3">
+          <Search size={15} className="shrink-0 text-muted-foreground" />
+          <input value={itemQ} onChange={(e) => setItemQ(e.target.value)} placeholder="Search dishes…" className="min-h-10 min-w-0 flex-1 bg-transparent text-sm outline-none" />
+          {itemQ && <button type="button" onClick={() => setItemQ('')} className="text-muted-foreground hover:text-foreground"><X size={14} /></button>}
+        </div>
       </nav>
 
-      {menu.map((c) => (
+      {searchResults ? (
+        searchResults.length > 0
+          ? <ul className="mt-4 space-y-2">{searchResults.map((i) => renderItem(i))}</ul>
+          : <p className="mt-8 text-center text-muted-foreground">No dishes match &ldquo;{itemQ}&rdquo;.</p>
+      ) : menu.map((c) => (
         <section key={c.id} id={`cat-${c.id}`} className="scroll-mt-16 pt-4">
           <h2 className="font-display text-xl font-semibold">{c.name}</h2>
-          <ul className="mt-3 space-y-2">
-            {c.items.map((i) => (
-              <li key={i.id} className="flex items-center gap-3 rounded-panel border border-border bg-card p-4">
-                <div className="min-w-0 flex-1">
-                  <p className="flex items-center gap-1.5 font-semibold">{i.isVeg && <Leaf size={14} className="text-emerald-700" aria-label="Vegetarian" />}{i.name}</p>
-                  {i.description && <p className="mt-0.5 text-sm text-muted-foreground">{i.description}</p>}
-                  <p className="mt-1 text-sm font-semibold">{formatNPR(i.price)}</p>
-                </div>
-                {canOrder && ((basket[i.id] ?? 0) === 0
-                  ? <Button size="sm" variant="outline" onClick={() => change(i.id, 1)} aria-label={`Add ${i.name}`}><Plus /> Add</Button>
-                  : <div className="flex items-center rounded-full border border-primary">
-                      <button type="button" className="grid size-9 place-items-center" onClick={() => change(i.id, -1)} aria-label={`One less ${i.name}`}><Minus size={15} /></button>
-                      <span className="w-6 text-center font-semibold">{basket[i.id]}</span>
-                      <button type="button" className="grid size-9 place-items-center" onClick={() => change(i.id, 1)} aria-label={`One more ${i.name}`}><Plus size={15} /></button>
-                    </div>)}
-              </li>
-            ))}
-          </ul>
+          <ul className="mt-3 space-y-2">{c.items.map((i) => renderItem(i))}</ul>
         </section>
       ))}
       {menu.length === 0 && <p className="mt-8 text-center text-muted-foreground">The menu is being updated. Please ask our staff.</p>}
@@ -96,7 +188,19 @@ export function GuestMenu({ token, menu, current, canOrder }: { token: string; m
         <DialogContent>
           <DialogHeader><DialogTitle>Your order</DialogTitle><DialogDescription>Sent straight to the kitchen. Charges are added when you pay.</DialogDescription></DialogHeader>
           <ul className="divide-y divide-border text-sm">
-            {lines.map((l) => <li key={l.item.id} className="flex justify-between py-2"><span>{l.q}× {l.item.name}</span><span>{formatNPR(l.q * l.item.price)}</span></li>)}
+            {lines.map((l) => {
+              const lp = lineEp(l.item, l.variant)
+              return (
+                <li key={`${l.item.id}-${l.variant?.id ?? ''}`} className="flex justify-between py-2">
+                  <span>{l.q}× {l.item.name}{l.variant && <span className="text-muted-foreground"> ({l.variant.name})</span>}</span>
+                  <span className="flex items-center gap-2">
+                    {l.variant && l.variant.discountPercent > 0 && <span className="text-xs text-muted-foreground line-through">{formatNPR(l.q * l.variant.price)}</span>}
+                    {!l.variant && l.item.discountPercent > 0 && <span className="text-xs text-muted-foreground line-through">{formatNPR(l.q * l.item.price)}</span>}
+                    {formatNPR(l.q * lp)}
+                  </span>
+                </li>
+              )
+            })}
             <li className="flex justify-between py-2 font-semibold"><span>Total</span><span>{formatNPR(total)}</span></li>
           </ul>
           <form action={submit} className="space-y-3">

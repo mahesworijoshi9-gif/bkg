@@ -38,7 +38,7 @@ export default async function GuestTablePage({ params }: PageProps<'/t/[token]'>
         </div>
       </header>
       <GuestMenu token={token} canOrder={settings.qrOrderingEnabled}
-        menu={menu.filter((c) => c.items.length).map((c) => ({ id: c.id, name: c.name, items: c.items.map((i) => ({ id: i.id, name: i.name, description: i.description, price: i.price, isVeg: i.isVeg })) }))}
+        menu={menu.filter((c) => c.items.length).map((c) => ({ id: c.id, name: c.name, items: c.items.map((i) => ({ id: i.id, name: i.name, description: i.description, price: i.price, isVeg: i.isVeg, discountPercent: i.discountPercent, variants: (i.variants ?? []).map((v) => ({ id: v.id, name: v.name, isVeg: v.isVeg, price: v.price, discountPercent: v.discountPercent })) })) }))}
         current={current} />
     </main>
   )
