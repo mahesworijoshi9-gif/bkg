@@ -5,14 +5,15 @@ import { toast } from 'sonner'
 import { CheckCircle2, Leaf, Minus, Plus, Search, ShoppingBag, X } from 'lucide-react'
 import { StatusPill } from '@/components/status'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { placeGuestOrder } from '@/lib/actions/guest'
 import { ITEM_STATUS_LABEL } from '@/lib/format'
 import { formatNPR } from '@/lib/money'
 import type { ItemStatus } from '@/lib/db/schema'
 
-type Variant = { id: number; name: string; isVeg: boolean; price: number; discountPercent: number }
-type Cat = { id: number; name: string; items: { id: number; name: string; description: string; price: number; isVeg: boolean; discountPercent: number; variants: Variant[] }[] }
+type Variant = { id: number; name: string; isVeg: boolean; price: number; discountPercent: number; isAvailable: boolean }
+type Cat = { id: number; name: string; items: { id: number; name: string; description: string; price: number; isVeg: boolean; isAvailable: boolean; discountPercent: number; variants: Variant[] }[] }
 type Current = { id: number; name: string; quantity: number; status: ItemStatus; unitPrice: number }
 
 const ep = (price: number, disc: number) => disc > 0 ? Math.round(price * (1 - disc / 100)) : price
@@ -65,7 +66,10 @@ export function GuestMenu({ token, menu, current, canOrder }: { token: string; m
     const singleVariant = i.variants.length === 1 ? i.variants[0] : null
     const noVariants = i.variants.length === 0
     return (
-      <li key={i.id} className="rounded-panel border border-border bg-card p-4">
+      <li key={i.id} className="relative rounded-panel border border-border bg-card p-4">
+        {!multiVariant && (
+          <span title={i.isAvailable ? 'Available' : 'Not available'} className={cn('absolute right-3 top-3 size-3 rounded-full', i.isAvailable ? 'bg-emerald-500 shadow-[0_0_0_3px_rgba(34,197,94,0.25),0_0_8px_rgba(34,197,94,0.5)]' : 'bg-red-500 shadow-[0_0_0_3px_rgba(239,68,68,0.25),0_0_8px_rgba(239,68,68,0.5)]')} />
+        )}
         <div className={multiVariant ? '' : 'flex items-center gap-3'}>
           <div className="min-w-0 flex-1">
             <p className="flex items-center gap-1.5 font-semibold">
@@ -88,37 +92,57 @@ export function GuestMenu({ token, menu, current, canOrder }: { token: string; m
               </div>
             ) : <p className="mt-1 text-sm font-semibold">{formatNPR(singleVariant.price)}</p>)}
             {multiVariant && (
-              <div className="mt-3 space-y-2">
-                {i.variants.map((v) => {
-                  const qty = basket[bKey(i.id, v.id)] ?? 0
-                  const vp = ep(v.price, v.discountPercent)
-                  return (
-                    <div key={v.id} className="flex items-center gap-3">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">{v.isVeg && <Leaf size={12} className="text-emerald-700" />}<span className="text-sm font-medium">{v.name}</span></div>
-                        {v.discountPercent > 0 ? (
-                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                            <span className="rounded-full bg-rose-100 px-1.5 py-0.5 text-xs font-bold text-rose-700">{v.discountPercent}% OFF</span>
-                            <span className="text-xs text-muted-foreground line-through">{formatNPR(v.price)}</span>
-                            <span className="text-xs font-semibold">{formatNPR(vp)}</span>
+              <div className="mt-3">
+                <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Choose option</p>
+                <div className="space-y-2">
+                  {i.variants.map((v) => {
+                    const qty = basket[bKey(i.id, v.id)] ?? 0
+                    const vp = ep(v.price, v.discountPercent)
+                    return (
+                      <div
+                        key={v.id}
+                        onClick={canOrder && qty === 0 && v.isAvailable ? () => change(i.id, v.id, 1) : undefined}
+                        className={cn(
+                          'flex items-center gap-3 rounded-lg border-2 px-3 py-2.5 transition-colors',
+                          qty > 0
+                            ? 'border-primary bg-primary/5'
+                            : 'border-border bg-secondary/50',
+                          canOrder && qty === 0 && v.isAvailable && 'cursor-pointer hover:border-primary hover:bg-primary/5 active:bg-primary/10',
+                          !v.isAvailable && 'opacity-60',
+                        )}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span title={v.isAvailable ? 'Available' : 'Not available'} className={cn('shrink-0 size-2.5 rounded-full', v.isAvailable ? 'bg-emerald-500 shadow-[0_0_0_2px_rgba(34,197,94,0.25),0_0_6px_rgba(34,197,94,0.5)]' : 'bg-red-500 shadow-[0_0_0_2px_rgba(239,68,68,0.25),0_0_6px_rgba(239,68,68,0.5)]')} />
+                            {v.isVeg && <Leaf size={12} className="text-emerald-700" />}
+                            <span className="text-sm font-semibold">{v.name}</span>
                           </div>
-                        ) : <p className="text-xs font-semibold">{formatNPR(vp)}</p>}
+                          {v.discountPercent > 0 ? (
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                              <span className="rounded-full bg-rose-100 px-1.5 py-0.5 text-xs font-bold text-rose-700">{v.discountPercent}% OFF</span>
+                              <span className="text-xs text-muted-foreground line-through">{formatNPR(v.price)}</span>
+                              <span className="text-sm font-bold">{formatNPR(vp)}</span>
+                            </div>
+                          ) : <p className="text-sm font-bold">{formatNPR(vp)}</p>}
+                        </div>
+                        {canOrder && v.isAvailable && (qty === 0
+                          ? <div className="shrink-0 flex items-center gap-1 rounded-full bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground pointer-events-none">
+                              <Plus size={12} /> Add
+                            </div>
+                          : <div className="shrink-0 flex items-center rounded-full border-2 border-primary" onClick={(e) => e.stopPropagation()}>
+                              <button type="button" className="grid size-8 place-items-center" onClick={() => change(i.id, v.id, -1)} aria-label="Remove one"><Minus size={14} /></button>
+                              <span className="w-6 text-center text-sm font-semibold">{qty}</span>
+                              <button type="button" className="grid size-8 place-items-center" onClick={() => change(i.id, v.id, 1)} aria-label="Add one"><Plus size={14} /></button>
+                            </div>
+                        )}
                       </div>
-                      {canOrder && (qty === 0
-                        ? <Button size="sm" variant="outline" onClick={() => change(i.id, v.id, 1)} aria-label={`Add ${i.name} ${v.name}`}><Plus /> Add</Button>
-                        : <div className="flex items-center rounded-full border border-primary">
-                            <button type="button" className="grid size-8 place-items-center" onClick={() => change(i.id, v.id, -1)}><Minus size={14} /></button>
-                            <span className="w-6 text-center font-semibold">{qty}</span>
-                            <button type="button" className="grid size-8 place-items-center" onClick={() => change(i.id, v.id, 1)}><Plus size={14} /></button>
-                          </div>
-                      )}
-                    </div>
-                  )
-                })}
+                    )
+                  })}
+                </div>
               </div>
             )}
           </div>
-          {canOrder && !multiVariant && (() => {
+          {canOrder && !multiVariant && i.isAvailable && (() => {
             const variantId = singleVariant?.id
             const qty = basket[bKey(i.id, variantId)] ?? 0
             return qty === 0

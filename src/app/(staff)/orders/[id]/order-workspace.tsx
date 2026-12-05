@@ -19,8 +19,8 @@ import { cn } from '@/lib/utils'
 
 type Line = { id: number; name: string; variantName: string; unitPrice: number; originalUnitPrice: number; discountPercent: number; quantity: number; note: string; status: ItemStatus; createdAt: string }
 type OrderView = Omit<Order, 'createdAt' | 'settledAt'> & { createdAt: string; settledAt: string | null; items: Line[]; runningSubtotal: number }
-type MenuVariant = { id: number; name: string; isVeg: boolean; price: number; discountPercent: number }
-type MenuCat = { id: number; name: string; items: { id: number; name: string; price: number; isVeg: boolean; variants: MenuVariant[] }[] }
+type MenuVariant = { id: number; name: string; isVeg: boolean; price: number; discountPercent: number; isAvailable: boolean }
+type MenuCat = { id: number; name: string; items: { id: number; name: string; price: number; isVeg: boolean; isAvailable: boolean; variants: MenuVariant[] }[] }
 type CartLine = { key: string; menuItemId: number; variantId: number | null; variantName: string; name: string; price: number; originalPrice: number; discountPercent: number; quantity: number; note: string }
 
 const field = 'mt-1.5 min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm font-normal'
@@ -119,9 +119,13 @@ export function OrderWorkspace({ order, menu, rates, freeTables }: {
                         {i.variants.map((v) => {
                           const vInCart = cart.filter((l) => l.menuItemId === i.id && l.variantId === v.id).reduce((s, l) => s + l.quantity, 0)
                           return (
-                            <button key={v.id} type="button" onClick={() => addToCart(i, v)}
-                              className={cn('flex items-center justify-between rounded-md px-2 py-1 text-left text-xs transition-colors hover:bg-secondary', vInCart > 0 ? 'bg-primary/10 font-semibold' : '')}>
-                              <span className="flex items-center gap-1">{v.isVeg && <Leaf size={11} className="text-emerald-700" />}{v.name}</span>
+                            <button key={v.id} type="button" onClick={() => addToCart(i, v)} disabled={!v.isAvailable}
+                              className={cn('flex items-center justify-between rounded-md px-2 py-1 text-left text-xs transition-colors', v.isAvailable ? 'hover:bg-secondary' : 'cursor-not-allowed opacity-50', vInCart > 0 ? 'bg-primary/10 font-semibold' : '')}>
+                              <span className="flex items-center gap-1.5">
+                                <span className={cn('shrink-0 size-2.5 rounded-full', v.isAvailable ? 'bg-emerald-500 shadow-[0_0_0_2px_rgba(34,197,94,0.25),0_0_6px_rgba(34,197,94,0.5)]' : 'bg-red-500 shadow-[0_0_0_2px_rgba(239,68,68,0.25),0_0_6px_rgba(239,68,68,0.5)]')} />
+                                {v.isVeg && <Leaf size={11} className="text-emerald-700" />}
+                                {v.name}
+                              </span>
                               <span className="flex items-center gap-1 ml-1">
                                 {v.discountPercent > 0 && <span className="line-through opacity-50">{formatNPR(v.price)}</span>}
                                 <span>{formatNPR(ep(v.price, v.discountPercent))}</span>
@@ -139,10 +143,13 @@ export function OrderWorkspace({ order, menu, rates, freeTables }: {
                 const displayPrice = v ? ep(v.price, v.discountPercent) : i.price
                 return (
                   <button key={i.id} type="button" onClick={() => addToCart(i, v)}
-                    className={cn('relative flex min-h-24 flex-col justify-between rounded-panel border p-3 text-left transition-colors hover:border-primary', inCart ? 'border-primary bg-primary/5' : 'border-border')}>
+                    className={cn('relative flex min-h-24 flex-col justify-between rounded-panel border p-3 text-left transition-colors hover:border-primary', inCart ? 'border-primary bg-primary/5' : 'border-border', !(v ? v.isAvailable : i.isAvailable) && 'opacity-60')}>
                     <span className="flex items-start gap-1 text-sm font-semibold leading-snug">{(v ? v.isVeg : i.isVeg) && <Leaf size={13} className="mt-0.5 shrink-0 text-emerald-700" />}{i.name}{v && <span className="font-normal text-muted-foreground"> · {v.name}</span>}</span>
                     <span className="mt-2 text-sm text-muted-foreground">{formatNPR(displayPrice)}</span>
-                    {inCart > 0 && <span className="absolute right-2 top-2 grid size-6 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground">{inCart}</span>}
+                    {inCart > 0
+                      ? <span className="absolute right-2 top-2 grid size-6 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground">{inCart}</span>
+                      : <span className={cn('absolute right-2 top-2 size-3 rounded-full', (v ? v.isAvailable : i.isAvailable) ? 'bg-emerald-500 shadow-[0_0_0_3px_rgba(34,197,94,0.25),0_0_8px_rgba(34,197,94,0.5)]' : 'bg-red-500 shadow-[0_0_0_3px_rgba(239,68,68,0.25),0_0_8px_rgba(239,68,68,0.5)]')} />
+                    }
                   </button>
                 )
               })}

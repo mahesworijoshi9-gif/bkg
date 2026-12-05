@@ -18,7 +18,7 @@ export default async function GuestTablePage({ params }: PageProps<'/t/[token]'>
   const { token } = await params
   const table = await getTableByToken(token)
   if (!table) notFound()
-  const [settings, menu] = await Promise.all([getSettings(), listMenu({ availableOnly: true })])
+  const [settings, menu] = await Promise.all([getSettings(), listMenu({ availableOnly: false })])
   const [open] = await db.select({ id: orders.id }).from(orders).where(and(eq(orders.tableId, table.id), eq(orders.status, 'open'))).limit(1)
   const current = open
     ? await db.select({ id: orderItems.id, name: orderItems.name, quantity: orderItems.quantity, status: orderItems.status, unitPrice: orderItems.unitPrice })
@@ -38,7 +38,7 @@ export default async function GuestTablePage({ params }: PageProps<'/t/[token]'>
         </div>
       </header>
       <GuestMenu token={token} canOrder={settings.qrOrderingEnabled}
-        menu={menu.filter((c) => c.items.length).map((c) => ({ id: c.id, name: c.name, items: c.items.map((i) => ({ id: i.id, name: i.name, description: i.description, price: i.price, isVeg: i.isVeg, discountPercent: i.discountPercent, variants: (i.variants ?? []).map((v) => ({ id: v.id, name: v.name, isVeg: v.isVeg, price: v.price, discountPercent: v.discountPercent })) })) }))}
+        menu={menu.filter((c) => c.items.length).map((c) => ({ id: c.id, name: c.name, items: c.items.map((i) => ({ id: i.id, name: i.name, description: i.description, price: i.price, isVeg: i.isVeg, isAvailable: i.isAvailable, discountPercent: i.discountPercent, variants: (i.variants ?? []).map((v) => ({ id: v.id, name: v.name, isVeg: v.isVeg, price: v.price, discountPercent: v.discountPercent, isAvailable: v.isAvailable })) })) }))}
         current={current} />
     </main>
   )
