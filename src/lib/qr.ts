@@ -3,24 +3,29 @@ import { headers } from 'next/headers'
 import QRCode from 'qrcode'
 
 /**
- * Base URL encoded into printed QR codes.
- * Priority: APP_URL env var → VERCEL_URL (auto-set by Vercel) → request headers.
- * Set APP_URL in Vercel project settings to lock QR codes to your custom domain.
+ * Base URL encoded into QR codes. Always returns just the origin (no path).
+ * Priority: APP_URL → VERCEL_URL → VERCEL_PROJECT_PRODUCTION_URL → request headers.
+ *
+ * Fix for Vercel: set APP_URL=https://yourdomain.com in Vercel project env vars.
  */
-export async function appBaseUrl() {
-  // Explicit override — use this in Vercel project settings for your custom domain.
-  if (process.env.APP_URL) return process.env.APP_URL.replace(/\/$/, '')
-  // Vercel sets VERCEL_URL automatically on every deployment (no trailing slash, no protocol).
-  if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`
-  // Legacy/alternative Vercel env var.
-  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-  // Local dev fallback: derive from the incoming request headers.
-  // Strip any path that a reverse-proxy might have appended to the host header.
+export async function appBaseUrl(): Promise<string> {
+  // Try env vars in priority order. Use new URL().origin to strip any accidental
+  // path that might have been stored in the env var (e.g. APP_URL ending in /login).
+  const candidates = [
+    process.env.APP_URL,
+    process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : undefined,
+  ]
+  for (const c of candidates) {
+    if (!c) continue
+    try { return new URL(c).origin } catch { /* invalid — keep trying */ }
+  }
+  // Local dev fallback: read the incoming request host header.
+  // Split on '/' to discard any path a reverse-proxy might have appended.
   const h = await headers()
-  const rawHost = h.get('x-forwarded-host') ?? h.get('host') ?? 'localhost:3000'
-  const host = rawHost.split('/')[0]
-  const proto = h.get('x-forwarded-proto') ?? (host.startsWith('localhost') ? 'http' : 'https')
-  return `${proto}://${host}`
+  const rawHost = (h.get('x-forwarded-host') ?? h.get('host') ?? 'localhost:3000').split('/')[0]
+  const proto = h.get('x-forwarded-proto') ?? (rawHost.startsWith('localhost') ? 'http' : 'https')
+  return `${proto}://${rawHost}`
 }
 
 export async function tableUrl(token: string) {
