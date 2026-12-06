@@ -71,6 +71,9 @@ export default async function GuestTablePage({ params }: PageProps<'/t/[token]'>
         wifiPassword={settings.wifiPassword ?? ''}
         wifiQr={wifiQr}
         reviewUrl={settings.reviewUrl ?? ''}
+        facebookUrl={settings.facebookUrl ?? ''}
+        instagramUrl={settings.instagramUrl ?? ''}
+        tiktokUrl={settings.tiktokUrl ?? ''}
       />
     </main>
   )

@@ -1,6 +1,6 @@
 'use server'
 
-import { revalidatePath } from 'next/cache'
+import { revalidatePath, revalidateTag } from 'next/cache'
 import { z } from 'zod'
 import { assertSession } from '@/lib/auth'
 import { db } from '@/lib/db'
@@ -20,6 +20,9 @@ const schema = z.object({
   wifiSsid: z.string().trim().max(64).default(''),
   wifiPassword: z.string().trim().max(64).default(''),
   reviewUrl: z.string().trim().max(500).default(''),
+  facebookUrl: z.string().trim().max(500).default(''),
+  instagramUrl: z.string().trim().max(500).default(''),
+  tiktokUrl: z.string().trim().max(500).default(''),
 })
 
 export async function saveSettings(input: z.input<typeof schema>) {
@@ -28,6 +31,7 @@ export async function saveSettings(input: z.input<typeof schema>) {
     const d = schema.parse(input)
     await db.insert(settings).values({ id: 1, ...d, vatRate: String(d.vatRate), serviceChargeRate: String(d.serviceChargeRate) })
       .onConflictDoUpdate({ target: settings.id, set: { ...d, vatRate: String(d.vatRate), serviceChargeRate: String(d.serviceChargeRate), updatedAt: new Date() } })
+    revalidateTag('settings', { expire: 0 })
     revalidatePath('/', 'layout')
   })
 }

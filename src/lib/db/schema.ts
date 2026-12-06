@@ -24,6 +24,9 @@ export const settings = pgTable('settings', {
   wifiSsid: text('wifi_ssid').notNull().default(''),
   wifiPassword: text('wifi_password').notNull().default(''),
   reviewUrl: text('review_url').notNull().default(''),
+  facebookUrl: text('facebook_url').notNull().default(''),
+  instagramUrl: text('instagram_url').notNull().default(''),
+  tiktokUrl: text('tiktok_url').notNull().default(''),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 })
 

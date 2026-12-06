@@ -1,15 +1,22 @@
 import 'server-only'
+import { unstable_cache } from 'next/cache'
 import { and, asc, desc, eq, ilike, inArray, ne, or, sql, type SQL } from 'drizzle-orm'
 import { db } from './db'
 import { diningTables, menuCategories, menuItemVariants, menuItems, orderItems, orders, settings, type ItemStatus } from './db/schema'
 import { TIME_ZONE } from './format'
 
-export async function getSettings() {
-  const [row] = await db.select().from(settings).where(eq(settings.id, 1))
-  if (row) return row
-  const [created] = await db.insert(settings).values({ id: 1 }).onConflictDoNothing().returning()
-  return created ?? (await db.select().from(settings).where(eq(settings.id, 1)))[0]
-}
+// Cached indefinitely — invalidated by revalidateTag('settings') in saveSettings action.
+// This eliminates the DB round trip that the staff layout fires on every single request.
+export const getSettings = unstable_cache(
+  async function _getSettings() {
+    const [row] = await db.select().from(settings).where(eq(settings.id, 1))
+    if (row) return row
+    const [created] = await db.insert(settings).values({ id: 1 }).onConflictDoNothing().returning()
+    return created ?? (await db.select().from(settings).where(eq(settings.id, 1)))[0]
+  },
+  ['settings'],
+  { tags: ['settings'] },
+)
 
 const runningSubtotal = sql<number>`coalesce((
   select sum(oi.quantity * oi.unit_price) from ${orderItems} oi
@@ -26,6 +33,11 @@ const pendingKitchen = sql<number>`coalesce((
 const readyCount = sql<number>`coalesce((
   select count(*) from ${orderItems} oi
   where oi.order_id = ${orders.id} and oi.status = 'ready'), 0)::int`
+
+const orderSummary = sql<string>`coalesce((
+  select string_agg(oi.quantity || '× ' || oi.name, ', ' order by oi.id)
+  from ${orderItems} oi
+  where oi.order_id = ${orders.id} and oi.status <> 'cancelled'), '')`
 
 export async function listTablesWithStatus() {
   const tables = await db.select().from(diningTables).orderBy(asc(diningTables.name))
@@ -82,21 +94,15 @@ export async function listOrders({ status = 'open', q, today }: OrderListFilter 
       ...(idMatch ? [eq(orders.id, idMatch - 1000), eq(orders.id, idMatch)] : []),
     )!)
   }
-  const rows = await db.select({ order: orders, subtotal: runningSubtotal, items: itemCount, pending: pendingKitchen, ready: readyCount })
+  const rows = await db.select({ order: orders, subtotal: runningSubtotal, items: itemCount, pending: pendingKitchen, ready: readyCount, summary: orderSummary })
     .from(orders)
     .where(where.length ? and(...where) : undefined)
     .orderBy(desc(orders.createdAt))
     .limit(200)
-  const ids = rows.map((r) => r.order.id)
-  const lines = ids.length
-    ? await db.select({ orderId: orderItems.orderId, name: orderItems.name, quantity: orderItems.quantity })
-        .from(orderItems).where(and(inArray(orderItems.orderId, ids), ne(orderItems.status, 'cancelled')))
-        .orderBy(asc(orderItems.id))
-    : []
   return rows.map((r) => ({
     ...r.order,
     runningSubtotal: r.subtotal, itemCount: r.items, pendingCount: r.pending, readyCount: r.ready,
-    summary: lines.filter((l) => l.orderId === r.order.id).map((l) => `${l.quantity}× ${l.name}`).join(', '),
+    summary: r.summary,
   }))
 }
 
@@ -153,30 +159,42 @@ export async function kitchenTickets(): Promise<KitchenTicket[]> {
 
 export async function dashboardStats() {
   const today = sql`(now() at time zone ${TIME_ZONE})::date`
-  const [sales] = await db.select({
-    revenue: sql<number>`coalesce(sum(${orders.total}), 0)::int`,
-    settled: sql<number>`count(*)::int`,
-  }).from(orders).where(and(eq(orders.status, 'settled'), sql`(${orders.settledAt} at time zone ${TIME_ZONE})::date = ${today}`))
 
-  const [open] = await db.select({ count: sql<number>`count(*)::int` }).from(orders).where(eq(orders.status, 'open'))
+  const [
+    [sales],
+    [open],
+    kitchen,
+    byMethod,
+    topItems,
+    [tables],
+    [occupied],
+  ] = await Promise.all([
+    db.select({
+      revenue: sql<number>`coalesce(sum(${orders.total}), 0)::int`,
+      settled: sql<number>`count(*)::int`,
+    }).from(orders).where(and(eq(orders.status, 'settled'), sql`(${orders.settledAt} at time zone ${TIME_ZONE})::date = ${today}`)),
 
-  const kitchen = await db.select({ status: orderItems.status, count: sql<number>`count(*)::int` })
-    .from(orderItems).innerJoin(orders, eq(orders.id, orderItems.orderId))
-    .where(and(eq(orders.status, 'open'), inArray(orderItems.status, ['new', 'preparing', 'ready'])))
-    .groupBy(orderItems.status)
+    db.select({ count: sql<number>`count(*)::int` }).from(orders).where(eq(orders.status, 'open')),
 
-  const byMethod = await db.select({ method: orders.paymentMethod, total: sql<number>`sum(${orders.total})::int`, count: sql<number>`count(*)::int` })
-    .from(orders).where(and(eq(orders.status, 'settled'), sql`(${orders.settledAt} at time zone ${TIME_ZONE})::date = ${today}`))
-    .groupBy(orders.paymentMethod)
+    db.select({ status: orderItems.status, count: sql<number>`count(*)::int` })
+      .from(orderItems).innerJoin(orders, eq(orders.id, orderItems.orderId))
+      .where(and(eq(orders.status, 'open'), inArray(orderItems.status, ['new', 'preparing', 'ready'])))
+      .groupBy(orderItems.status),
 
-  const topItems = await db.select({ name: orderItems.name, qty: sql<number>`sum(${orderItems.quantity})::int` })
-    .from(orderItems).innerJoin(orders, eq(orders.id, orderItems.orderId))
-    .where(and(ne(orderItems.status, 'cancelled'), ne(orders.status, 'cancelled'), sql`(${orders.createdAt} at time zone ${TIME_ZONE})::date = ${today}`))
-    .groupBy(orderItems.name).orderBy(desc(sql`sum(${orderItems.quantity})`)).limit(5)
+    db.select({ method: orders.paymentMethod, total: sql<number>`sum(${orders.total})::int`, count: sql<number>`count(*)::int` })
+      .from(orders).where(and(eq(orders.status, 'settled'), sql`(${orders.settledAt} at time zone ${TIME_ZONE})::date = ${today}`))
+      .groupBy(orders.paymentMethod),
 
-  const [tables] = await db.select({ total: sql<number>`count(*)::int` }).from(diningTables).where(eq(diningTables.isActive, true))
-  const [occupied] = await db.select({ count: sql<number>`count(distinct ${orders.tableId})::int` }).from(orders)
-    .where(and(eq(orders.status, 'open'), eq(orders.type, 'dine_in')))
+    db.select({ name: orderItems.name, qty: sql<number>`sum(${orderItems.quantity})::int` })
+      .from(orderItems).innerJoin(orders, eq(orders.id, orderItems.orderId))
+      .where(and(ne(orderItems.status, 'cancelled'), ne(orders.status, 'cancelled'), sql`(${orders.createdAt} at time zone ${TIME_ZONE})::date = ${today}`))
+      .groupBy(orderItems.name).orderBy(desc(sql`sum(${orderItems.quantity})`)).limit(5),
+
+    db.select({ total: sql<number>`count(*)::int` }).from(diningTables).where(eq(diningTables.isActive, true)),
+
+    db.select({ count: sql<number>`count(distinct ${orders.tableId})::int` }).from(orders)
+      .where(and(eq(orders.status, 'open'), eq(orders.type, 'dine_in'))),
+  ])
 
   const k = Object.fromEntries(kitchen.map((r) => [r.status, r.count])) as Partial<Record<ItemStatus, number>>
   return {
@@ -185,3 +203,14 @@ export async function dashboardStats() {
     byMethod, topItems, tablesTotal: tables.total, tablesOccupied: occupied.count,
   }
 }
+
+// Dashboard stats + open orders bundled together so a single cache entry covers both.
+// 5 s TTL keeps numbers live; tag lets any order mutation bust it immediately.
+export const getDashboardData = unstable_cache(
+  async function _getDashboardData() {
+    const [stats, openOrders] = await Promise.all([dashboardStats(), listOrders({ status: 'open' })])
+    return { stats, openOrders }
+  },
+  ['dashboard-data'],
+  { revalidate: 5, tags: ['dashboard'] },
+)

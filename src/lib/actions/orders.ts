@@ -1,6 +1,6 @@
 'use server'
 
-import { revalidatePath } from 'next/cache'
+import { revalidatePath, revalidateTag } from 'next/cache'
 import { and, eq, inArray, ne, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { assertSession } from '@/lib/auth'
@@ -10,7 +10,7 @@ import { computeBill, toPaisa } from '@/lib/money'
 import { insertLines, lineSchema, type Tx } from '@/lib/order-lines'
 import { run, UserError } from './result'
 
-const done = () => revalidatePath('/', 'layout')
+const done = () => { revalidateTag('dashboard', { expire: 0 }); revalidatePath('/', 'layout') }
 
 const newOrderSchema = z.discriminatedUnion('type', [
   z.object({

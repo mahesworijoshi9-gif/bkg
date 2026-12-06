@@ -1,6 +1,6 @@
 'use server'
 
-import { revalidatePath } from 'next/cache'
+import { revalidatePath, revalidateTag } from 'next/cache'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '@/lib/db'
@@ -47,6 +47,7 @@ export async function placeGuestOrder(input: z.input<typeof guestSchema>) {
       await insertLines(tx, open.id, d.lines, true)
       return open.id
     })
+    revalidateTag('dashboard', { expire: 0 })
     revalidatePath('/', 'layout')
     return { orderId }
   })

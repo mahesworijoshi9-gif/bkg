@@ -5,7 +5,7 @@ import { AutoRefresh } from '@/components/auto-refresh'
 import { PageHeader } from '@/components/page-header'
 import { StatusPill } from '@/components/status'
 import { Button } from '@/components/ui/button'
-import { dashboardStats, listOrders } from '@/lib/queries'
+import { getDashboardData } from '@/lib/queries'
 import { formatNPR, orderCode } from '@/lib/money'
 import { elapsedLabel, PAYMENT_LABEL } from '@/lib/format'
 
@@ -13,7 +13,7 @@ export const metadata = { title: 'Overview' }
 
 export default async function DashboardPage() {
   await connection()
-  const [stats, open] = await Promise.all([dashboardStats(), listOrders({ status: 'open' })])
+  const { stats, openOrders: open } = await getDashboardData()
   const now = Date.now()
   const cards = [
     { label: "Today's sales", value: formatNPR(stats.revenue), detail: `${stats.settledCount} bills settled`, icon: Wallet, href: '/orders?status=settled&today=1' },
