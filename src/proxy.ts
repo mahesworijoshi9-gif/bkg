@@ -1,18 +1,14 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { SESSION_COOKIE, verifySession } from '@/lib/session'
 
-// Public routes: the login screen and the guest pages opened from table QR codes.
-const PUBLIC_PREFIXES = ['/login', '/t/']
-
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl
-  const isPublic = PUBLIC_PREFIXES.some((p) => pathname === p || pathname.startsWith(p))
   const session = await verifySession(request.cookies.get(SESSION_COOKIE)?.value)
 
   if (pathname === '/login' && session) {
     return NextResponse.redirect(new URL('/dashboard', request.url))
   }
-  if (isPublic || session) return NextResponse.next()
+  if (session) return NextResponse.next()
 
   if (pathname.startsWith('/api/')) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -25,6 +21,9 @@ export async function proxy(request: NextRequest) {
 export default proxy
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|icon.svg|robots.txt).*)'],
+  // The middleware only runs on staff routes. Guest QR pages (/t/*), login, and
+  // static assets are excluded so they are NEVER touched by auth logic —
+  // regardless of Edge Runtime differences between local dev and Vercel.
+  matcher: ['/((?!t/|login|_next/static|_next/image|favicon\\.ico|icon\\.svg|robots\\.txt).*)'],
 }
 

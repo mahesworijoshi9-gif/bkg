@@ -3,16 +3,20 @@ import { headers } from 'next/headers'
 import QRCode from 'qrcode'
 
 /**
- * Base URL encoded into printed QR codes. Set APP_URL in production so codes
- * always point at your real domain, not a preview deployment.
+ * Base URL encoded into printed QR codes.
+ * Priority: APP_URL env var → VERCEL_URL (auto-set by Vercel) → request headers.
+ * Set APP_URL in Vercel project settings to lock QR codes to your custom domain.
  */
 export async function appBaseUrl() {
+  // Explicit override — use this in Vercel project settings for your custom domain.
   if (process.env.APP_URL) return process.env.APP_URL.replace(/\/$/, '')
+  // Vercel sets VERCEL_URL automatically on every deployment (no trailing slash, no protocol).
+  if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`
+  // Legacy/alternative Vercel env var.
   if (process.env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+  // Local dev fallback: derive from the incoming request headers.
+  // Strip any path that a reverse-proxy might have appended to the host header.
   const h = await headers()
-  // Some reverse-proxies (or Vercel's edge layer) append the request path to
-  // x-forwarded-host. Strip everything from the first '/' onward so we get only
-  // the host:port and never produce URLs like "domain.com/login/t/token".
   const rawHost = h.get('x-forwarded-host') ?? h.get('host') ?? 'localhost:3000'
   const host = rawHost.split('/')[0]
   const proto = h.get('x-forwarded-proto') ?? (host.startsWith('localhost') ? 'http' : 'https')
